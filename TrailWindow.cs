@@ -14,6 +14,10 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
     readonly List<(PointF pos,long tick)> path=new();
     readonly Stopwatch clock=Stopwatch.StartNew();
     bool visible,disposed;
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,System.Text.StringBuilder name,int max);
     long lastCheck=-1000;bool fullScreen;
     Point prev;
     public int Frames{get;private set;}
@@ -35,7 +39,7 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
     }
     protected override void WndProc(ref Message m){if(m.Msg==0x84){m.Result=new IntPtr(-1);return;}if(m.Msg==0x21){m.Result=new IntPtr(3);return;}base.WndProc(ref m);}
     private bool IsFullscreen(Point pos){
-        var hwnd=Native.GetForegroundWindow();if(hwnd==IntPtr.Zero||!Native.GetWindowRect(hwnd,out var r))return false;
+        var hwnd=Native.GetForegroundWindow();if(hwnd==IntPtr.Zero||hwnd==GetShellWindow()||hwnd==GetDesktopWindow()||IsZoomed(hwnd)||!Native.GetWindowRect(hwnd,out var r))return false;var cls=new System.Text.StringBuilder(128);GetClassName(hwnd,cls,128);if(cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")return false;
         var b=Screen.FromPoint(pos).Bounds;
         // Only undecorated windows covering the physical monitor; do not obstruct games.
         return (Native.GetWindowLong(hwnd,-16)&0x00C00000)==0 && r.L<=b.Left&&r.T<=b.Top&&r.R>=b.Right&&r.B>=b.Bottom;
@@ -49,7 +53,7 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
         if(fullScreen&&s.SuspendFullscreen){Clear();return false;}
         return Update(p,now,s);
     }
-    float ringX,ringY;long ringTime;bool ringReady;long pulseTime=-1000;bool pressedBefore;
+    float ringX,ringY;long ringTime;bool ringReady;long pulseTime=-1000;bool pressedBefore,pulseWasActive;
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     private unsafe void RasterLine(Span<uint> canvas,float ax,float ay,float bx,float by,float ka,float kb,Settings s){
         float vx=bx-ax,vy=by-ay,den=vx*vx+vy*vy;
@@ -75,7 +79,7 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
         float oldX=ringX,oldY=ringY;
         float tau=14+s.TrailMilliseconds*.065f+s.Smoothness*2.7f;
         float step=1-MathF.Exp(-dt/tau);ringX+=(p.X-ringX)*step;ringY+=(p.Y-ringY)*step;
-        float dxLag=p.X-ringX,dyLag=p.Y-ringY;float lag=MathF.Sqrt(dxLag*dxLag+dyLag*dyLag);float cap=22+s.PointerSize*.4f;if(lag>cap){ringX=p.X-dxLag*cap/lag;ringY=p.Y-dyLag*cap/lag;}bool pressed=(GetAsyncKeyState(1)&0x8000)!=0||(GetAsyncKeyState(2)&0x8000)!=0;if(pressed&&!pressedBefore)pulseTime=now;pressedBefore=pressed;float progress=Math.Clamp((now-pulseTime)/210f,0,1);float pulse=progress<1?MathF.Sin(MathF.PI*progress)*4.5f:0;if(visible&&progress>=1&&Math.Abs(oldX-ringX)<.018f&&Math.Abs(oldY-ringY)<.018f)return false;
+        float dxLag=p.X-ringX,dyLag=p.Y-ringY;float lag=MathF.Sqrt(dxLag*dxLag+dyLag*dyLag);float cap=22+s.PointerSize*.4f;if(lag>cap){ringX=p.X-dxLag*cap/lag;ringY=p.Y-dyLag*cap/lag;}bool pressed=(GetAsyncKeyState(1)&0x8000)!=0||(GetAsyncKeyState(2)&0x8000)!=0;if(pressed&&!pressedBefore)pulseTime=now;pressedBefore=pressed;float progress=Math.Clamp((now-pulseTime)/210f,0,1);float pulse=progress<1?MathF.Sin(MathF.PI*progress)*4.5f:0;bool pulseActive=progress<1;bool force=pulseWasActive!=pulseActive||pressed;pulseWasActive=pulseActive;if(visible&&!force&&!pulseActive&&Math.Abs(oldX-ringX)<.018f&&Math.Abs(oldY-ringY)<.018f)return false;
         int ax=p.X-Half,ay=p.Y-Half;
         var canvas=new Span<uint>((void*)pixels,Side*Side);canvas.Clear();
         float cx=ringX-ax,cy=ringY-ay,radius=7.5f+s.PointerSize*.37f+pulse,thick=Math.Clamp(s.TrailWidth*.42f,.7f,1.8f);var col=s.Color;
@@ -124,6 +128,6 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
     }
 
     public void Hide(){if(visible){Native.ShowWindow(Handle,0);visible=false;}}
-    public void Clear(){Hide();path.Clear();ringReady=false;pressedBefore=false;pulseTime=-1000;}
+    public void Clear(){Hide();path.Clear();ringReady=false;pressedBefore=false;pulseWasActive=false;pulseTime=-1000;}
     public void Dispose(){if(disposed)return;disposed=true;Hide();g.Dispose();surface.Dispose();Native.SelectObject(dc,old);Native.DeleteObject(bmp);Native.DeleteDC(dc);DestroyHandle();}
 }
