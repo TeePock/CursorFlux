@@ -12,3 +12,6 @@ TestCursors/
 self-test.txt
 live-test.txt
 studio-preview.png
+Rust/target/
+studio-preview.bmp
+overlay-error.txt
