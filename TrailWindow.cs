@@ -49,7 +49,8 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
         if(fullScreen&&s.SuspendFullscreen){Clear();return false;}
         return Update(p,now,s);
     }
-    float ringX,ringY;long ringTime;bool ringReady;
+    float ringX,ringY;long ringTime;bool ringReady;long pulseTime=-1000;bool pressedBefore;
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     private unsafe void RasterLine(Span<uint> canvas,float ax,float ay,float bx,float by,float ka,float kb,Settings s){
         float vx=bx-ax,vy=by-ay,den=vx*vx+vy*vy;
         float maxR=s.TrailWidth*.5f+1;
@@ -72,17 +73,17 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
         float dt=ringReady?Math.Clamp(now-ringTime,1,80):16;ringTime=now;
         if(!ringReady||Math.Abs(ringX-p.X)>Half-30||Math.Abs(ringY-p.Y)>Half-30){ringX=p.X;ringY=p.Y;ringReady=true;}
         float oldX=ringX,oldY=ringY;
-        float tau=40+s.TrailMilliseconds*.46f+s.Smoothness*8;
+        float tau=14+s.TrailMilliseconds*.065f+s.Smoothness*2.7f;
         float step=1-MathF.Exp(-dt/tau);ringX+=(p.X-ringX)*step;ringY+=(p.Y-ringY)*step;
-        if(visible&&Math.Abs(oldX-ringX)<.018f&&Math.Abs(oldY-ringY)<.018f)return false;
+        float dxLag=p.X-ringX,dyLag=p.Y-ringY;float lag=MathF.Sqrt(dxLag*dxLag+dyLag*dyLag);float cap=22+s.PointerSize*.4f;if(lag>cap){ringX=p.X-dxLag*cap/lag;ringY=p.Y-dyLag*cap/lag;}bool pressed=(GetAsyncKeyState(1)&0x8000)!=0||(GetAsyncKeyState(2)&0x8000)!=0;if(pressed&&!pressedBefore)pulseTime=now;pressedBefore=pressed;float progress=Math.Clamp((now-pulseTime)/210f,0,1);float pulse=progress<1?MathF.Sin(MathF.PI*progress)*4.5f:0;if(visible&&progress>=1&&Math.Abs(oldX-ringX)<.018f&&Math.Abs(oldY-ringY)<.018f)return false;
         int ax=p.X-Half,ay=p.Y-Half;
         var canvas=new Span<uint>((void*)pixels,Side*Side);canvas.Clear();
-        float cx=ringX-ax,cy=ringY-ay,radius=7.5f+s.PointerSize*.37f,thick=Math.Clamp(s.TrailWidth*.42f,.7f,1.8f);var col=s.Color;
+        float cx=ringX-ax,cy=ringY-ay,radius=7.5f+s.PointerSize*.37f+pulse,thick=Math.Clamp(s.TrailWidth*.42f,.7f,1.8f);var col=s.Color;
         int left=Math.Max(0,(int)(cx-radius-3)),right=Math.Min(Side-1,(int)(cx+radius+3)),top=Math.Max(0,(int)(cy-radius-3)),bottom=Math.Min(Side-1,(int)(cy+radius+3));
         for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
             float dx=x+.5f-cx,dy=y+.5f-cy;
             float cover=Math.Clamp(thick*.5f+.5f-MathF.Abs(MathF.Sqrt(dx*dx+dy*dy)-radius),0,1);
-            int a=(int)(135*cover);canvas[y*Side+x]=((uint)a<<24)|((uint)(col.R*a/255)<<16)|((uint)(col.G*a/255)<<8)|(uint)(col.B*a/255);
+            int a=(int)((135+30*MathF.Sin(MathF.PI*progress))*cover);canvas[y*Side+x]=((uint)a<<24)|((uint)(col.R*a/255)<<16)|((uint)(col.G*a/255)<<8)|(uint)(col.B*a/255);
         }
         return Present(ax,ay);
     }
@@ -123,6 +124,6 @@ internal sealed class TrailWindow:NativeWindow,IDisposable {
     }
 
     public void Hide(){if(visible){Native.ShowWindow(Handle,0);visible=false;}}
-    public void Clear(){Hide();path.Clear();ringReady=false;}
+    public void Clear(){Hide();path.Clear();ringReady=false;pressedBefore=false;pulseTime=-1000;}
     public void Dispose(){if(disposed)return;disposed=true;Hide();g.Dispose();surface.Dispose();Native.SelectObject(dc,old);Native.DeleteObject(bmp);Native.DeleteDC(dc);DestroyHandle();}
 }
