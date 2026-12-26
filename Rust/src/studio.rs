@@ -2,6 +2,13 @@ use crate::{model::{self,Settings,Pack,ROLES,STYLES,Res,wide,pathwide},art,overl
 use std::{cell::RefCell,ptr::{null,null_mut},mem::{size_of,zeroed},path::PathBuf,time::Instant,io};
 use windows_sys::Win32::{Foundation::*,Graphics::{Gdi::*,Dwm::DwmSetWindowAttribute},UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*,Shell::*,Controls::Dialogs::*},System::{LibraryLoader::GetModuleHandleW,Com::{CoInitializeEx,CoUninitialize,CoTaskMemFree,COINIT_APARTMENTTHREADED}}};
 const W:i32=1110;const H:i32=840;const BG:u32=rgb(15,18,24);const PANEL:u32=rgb(23,28,37);const TILE:u32=rgb(31,37,48);const STROKE:u32=rgb(47,59,73);const TEXT:u32=rgb(234,239,247);const MUTED:u32=rgb(150,163,183);const ACC:u32=rgb(72,224,208);const SELECT:u32=rgb(30,58,61);
+fn hover_id(x:i32,y:i32)->i32{
+ let buttons=[R(736,11,226,39),R(978,7,54,49),R(1039,7,58,49),R(40,145,109,91),R(155,145,109,91),R(40,447,111,36),R(156,447,112,36),R(40,488,228,28),R(800,319,128,34),R(934,319,152,34),R(24,766,260,49),R(752,770,109,41),R(872,766,214,49)];
+ for(i,r)in buttons.iter().enumerate(){if r.hit(x,y){return i as i32;}}
+ for i in 0..17{if role_rect(i).hit(x,y){return 100+i as i32;}}
+ if R(40,275,228,163).hit(x,y){return 200+(y-275)/32;}
+ -1
+}
 const TRAY_MSG:u32=WM_APP+10;const CMD_SHOW:usize=1;const CMD_RESET:usize=2;const CMD_EXIT:usize=3;
 const TIMER_PREVIEW:usize=7;
 const COLORS:[[u8;3];6]=[[46,216,203],[92,162,255],[174,132,255],[244,205,127],[255,97,128],[255,255,255]];
@@ -114,7 +121,7 @@ impl Studio{
     let desc=if self.draft.scheme=="ORBIT"{"Точка + инерционное кольцо"}else if self.draft.scheme=="ION"{"Минималистичная стрелка"}else{"Нативная схема Windows"};
     c.text(R(322,166,224,34),desc,13,MUTED,false,DT_LEFT);
     c.line(322,212,532,212,STROKE,1);c.ellipse(R(322,230,9,9),highlight,highlight);c.text(R(339,218,191,34),&format!("{}  /  {} px",fmt_hex(&self.draft),self.draft.pointer_size),15,TEXT,true,DT_LEFT);
-    c.text(R(322,253,213,25),if self.active{"●  Системный эффект активен"}else{"○  Не применено"},12,if self.active{ACC}else{MUTED},false,DT_LEFT);
+    c.text(R(322,253,213,25),if self.active&&self.draft.pack_name==self.settings.pack_name{"●  Схема активна"}else if self.active{"○  Выбран другой набор"}else{"○  Не применено"},12,if self.active{ACC}else{MUTED},false,DT_LEFT);
     self.draw_preview(c);
     // Flat icon grid: only the selected/hovered role has a surface.
     c.text(R(300,312,300,35),"Указатели",22,TEXT,true,DT_LEFT);c.text(R(300,347,498,25),&format!("{}  ·  {}  /  17",ROLES[self.role].hint,self.role+1),13,MUTED,false,DT_LEFT);
@@ -197,7 +204,7 @@ impl Studio{
         UpdateMsg::Checked(Ok(None))=>{self.status="СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ".into();self.update_state=UpdateState::Current;}
         UpdateMsg::Checked(Err(e))|UpdateMsg::Prepared(Err(e))=>{self.status="ОБНОВЛЕНИЕ НЕ УДАЛОСЬ".into();self.update_state=UpdateState::Error;MessageBoxW(hwnd,wide(&e).as_ptr(),wide("CursorFlux — обновление").as_ptr(),MB_OK|MB_ICONWARNING);}
         UpdateMsg::Prepared(Ok(path))=>match crate::updater::launch_installer(&path){Ok(())=>{self.status="ПЕРЕЗАПУСК ДЛЯ ОБНОВЛЕНИЯ".into();PostMessageW(hwnd,WM_APP+11,0,0);},Err(e)=>{self.update_state=UpdateState::Error;self.error(hwnd,e);}},
-    }InvalidateRect(hwnd,null(),0);
+    }let _=std::fs::write(model::app_dir().join("update-status.txt"),format!("{} | {:?}",self.status,self.update_state));InvalidateRect(hwnd,null(),0);
  }}
 
  unsafe fn error(&mut self,hwnd:HWND,e:Box<dyn std::error::Error+Send+Sync>){unsafe{self.status="ОШИБКА — ПРОВЕРЬ НАСТРОЙКИ".into();MessageBoxW(hwnd,wide(&e.to_string()).as_ptr(),wide("CursorFlux").as_ptr(),MB_OK|MB_ICONWARNING);}}
@@ -227,8 +234,8 @@ unsafe extern "system" fn wnd(hwnd:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT{un
     WM_LBUTTONDOWN=>{let (x,y)=point(lp);s.click(hwnd,x,y);InvalidateRect(hwnd,null(),0);Some(0)},
     WM_LBUTTONDBLCLK=>{let (x,y)=point(lp);if s.select_card(x,y){s.cycle();InvalidateRect(hwnd,null(),0);}Some(0)},
     WM_LBUTTONUP=>{if s.slider.take().is_some(){ReleaseCapture();}Some(0)},
-    WM_MOUSEMOVE=>{let (x,y)=point(lp);if let Some(i)=s.slider{s.slide(i,x);InvalidateRect(hwnd,null(),0);}else{let old=s.hover;s.hover=(x,y);if old.1<62||y<62{InvalidateRect(hwnd,&R(736,4,365,54).rect(),0);}}Some(0)},
-    WM_MOUSEWHEEL=>{let delta=((wp>>16)as u16)as i16;let max=s.packs.len().saturating_sub(7);s.scroll=if delta>0{s.scroll.saturating_sub(2)}else{(s.scroll+2).min(max)};InvalidateRect(hwnd,null(),0);Some(0)},
+    WM_MOUSEMOVE=>{let (x,y)=point(lp);if let Some(i)=s.slider{s.slide(i,x);InvalidateRect(hwnd,null(),0);}else{let old=s.hover;s.hover=(x,y);if hover_id(old.0,old.1)!=hover_id(x,y){InvalidateRect(hwnd,null(),0);}}Some(0)},
+    WM_MOUSEWHEEL=>{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);if R(40,275,228,163).hit(pt.x,pt.y){let delta=((wp>>16)as u16)as i16;let max=s.packs.len().saturating_sub(7);s.scroll=if delta>0{s.scroll.saturating_sub(2)}else{(s.scroll+2).min(max)};InvalidateRect(hwnd,null(),0);}Some(0)},
     WM_CHAR=>{if s.hex_edit{let c=char::from_u32(wp as u32).unwrap_or('\0');if c=='\u{8}'{if s.hex.len()>1{s.hex.pop();}}else if c=='\r'||c=='\n'{s.accept_hex();}else if c.is_ascii_hexdigit()&&s.hex.len()<7{s.hex.push(c.to_ascii_uppercase());}InvalidateRect(hwnd,null(),0);}Some(0)},
     WM_CLOSE=>{ShowWindow(hwnd,SW_HIDE);Some(0)},
     TRAY_MSG=>{let event=lp as u32;if event==WM_LBUTTONDBLCLK||event==WM_LBUTTONUP{ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);}else if event==WM_RBUTTONUP{
