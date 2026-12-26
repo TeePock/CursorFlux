@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+*.user
+settings.json
+cursor-backup.json
+active-scheme.txt
+errors.log
+Cursors/
+Packs/
+TestCursors/
+self-test.txt
+live-test.txt
+studio-preview.png
