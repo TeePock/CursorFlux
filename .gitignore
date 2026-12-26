@@ -15,3 +15,10 @@ studio-preview.png
 Rust/target/
 studio-preview.bmp
 overlay-error.txt
+Updates/
+UpdateBackup/
+update-status.txt
+update-check.txt
+update-download-test.txt
+update-success.txt
+error.txt

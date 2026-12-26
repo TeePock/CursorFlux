@@ -1,6 +1,6 @@
 #![windows_subsystem="windows"]
 #![allow(dead_code)]
-mod model;mod art;mod overlay;mod studio;
+mod model;mod art;mod overlay;mod studio;mod updater;
 use model::{Res,Settings,Pack};
 use std::sync::atomic::Ordering;
 use std::{fs,thread,time::{Duration,Instant}};
@@ -20,7 +20,7 @@ fn live_test()->Res<String>{
 fn main(){
  unsafe{SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);}
  let args:Vec<String>=std::env::args().collect();
- let result:Res<()>=if args.iter().any(|a|a=="--self-test"){let r=tests();let s=match &r{Ok(x)=>x.clone(),Err(e)=>format!("FAIL: {e}")};let _=fs::write(model::app_dir().join("self-test.txt"),s);r.map(|_|())}
+ let result:Res<()>=if args.get(1).map(|a|a.as_str())==Some("--install-update"){match args.get(2).and_then(|p|p.parse::<u32>().ok()){Some(pid)=>{let r=updater::install(pid);if let Err(e)=&r{updater::error_message(&e.to_string());}r},None=>Err("Invalid update pid".into())}}else if args.get(1).map(|a|a.as_str())==Some("--check-update"){let r=updater::check(args.get(2).map(|a|a.as_str()).unwrap_or(updater::VERSION));fs::write(model::app_dir().join("update-check.txt"),format!("{r:?}")).unwrap_or(());r.map(|_|())}else if args.get(1).map(|a|a.as_str())==Some("--test-update-download"){let r=(||->Res<String>{let current=args.get(2).map(|a|a.as_str()).unwrap_or(updater::VERSION);let rel=updater::check(current)?.ok_or("No newer version")?;let path=updater::prepare(rel,current)?;updater::verify_prepared(&path)})();fs::write(model::app_dir().join("update-download-test.txt"),format!("{r:?}")).unwrap_or(());r.map(|_|())}else if args.iter().any(|a|a=="--self-test"){let r=tests();let s=match &r{Ok(x)=>x.clone(),Err(e)=>format!("FAIL: {e}")};let _=fs::write(model::app_dir().join("self-test.txt"),s);r.map(|_|())}
  else if args.iter().any(|a|a=="--test-live"){let r=live_test();if r.is_err(){let _=model::restore();}let s=match &r{Ok(x)=>x.clone(),Err(e)=>format!("FAIL: {e}")};let _=fs::write(model::app_dir().join("live-test.txt"),s);r.map(|_|())}
  else if args.iter().any(|a|a=="--restore"){model::restore()}else if args.iter().any(|a|a=="--quit"){studio::quit();Ok(())}else{studio::run(args.iter().any(|a|a=="--background"))};
  if let Err(e)=result{let _=fs::write(model::app_dir().join("error.txt"),e.to_string());std::process::exit(1);}
