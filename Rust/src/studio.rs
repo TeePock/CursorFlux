@@ -26,14 +26,30 @@ impl Canvas{
  unsafe fn line(&self,x:i32,y:i32,x2:i32,y2:i32,c:u32,w:i32){unsafe{let p=CreatePen(PS_SOLID,w,c);let old=SelectObject(self.dc,p);MoveToEx(self.dc,x,y,null_mut());LineTo(self.dc,x2,y2);SelectObject(self.dc,old);DeleteObject(p);}}
  unsafe fn ellipse(&self,r:R,c:u32,edge:u32){unsafe{let b=CreateSolidBrush(c);let p=CreatePen(PS_SOLID,1,edge);let ob=SelectObject(self.dc,b);let op=SelectObject(self.dc,p);Ellipse(self.dc,r.0,r.1,r.0+r.2,r.1+r.3);SelectObject(self.dc,ob);SelectObject(self.dc,op);DeleteObject(b);DeleteObject(p);}}
  unsafe fn text(&self,r:R,s:&str,size:i32,color:u32,bold:bool,align:u32){unsafe{
-    let name=wide("Segoe UI");let font=CreateFontW(-size,0,0,0,if bold{600}else{400},0,0,0,DEFAULT_CHARSET as u32,OUT_DEFAULT_PRECIS as u32,CLIP_DEFAULT_PRECIS as u32,CLEARTYPE_QUALITY as u32,DEFAULT_PITCH as u32,name.as_ptr());
-    let old=SelectObject(self.dc,font);SetBkMode(self.dc,TRANSPARENT as i32);SetTextColor(self.dc,color);let t=wide(s);let mut rect=r.rect();DrawTextW(self.dc,t.as_ptr(),t.len()as i32-1,&mut rect,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|align);SelectObject(self.dc,old);DeleteObject(font);
+    // Grayscale supersampled glyph mask. Downsample 2x before compositing: no ClearType RGB fringing.
+    if r.2<=0||r.3<=0||s.is_empty(){return;}
+    let (w,h)=(r.2*2,r.3*2);let dc=CreateCompatibleDC(self.dc);if dc.is_null(){return;}
+    let mut info:BITMAPINFO=zeroed();info.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+    let mut bits=null_mut();let bmp=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&mut bits,null_mut(),0);
+    if bmp.is_null()||bits.is_null(){DeleteDC(dc);return;}
+    let oldbmp=SelectObject(dc,bmp);let data=std::slice::from_raw_parts_mut(bits.cast::<u32>(),(w*h)as usize);data.fill(0);
+    let name=wide("Segoe UI");let font=CreateFontW(-size*2,0,0,0,if bold{600}else{400},0,0,0,DEFAULT_CHARSET as u32,OUT_DEFAULT_PRECIS as u32,CLIP_DEFAULT_PRECIS as u32,ANTIALIASED_QUALITY as u32,DEFAULT_PITCH as u32,name.as_ptr());
+    let oldfont=SelectObject(dc,font);SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0xFFFFFF);let t=wide(s);let mut rect=RECT{left:0,top:0,right:w,bottom:h};DrawTextW(dc,t.as_ptr(),t.len()as i32-1,&mut rect,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|align);GdiFlush();
+    let (red,green,blue)=(color&255,(color>>8)&255,(color>>16)&255);
+    let gray=|v:u32|((v&255)+((v>>8)&255)+((v>>16)&255))/3;
+    for y in 0..r.3 as usize{for x in 0..r.2 as usize{
+      let i=2*y*w as usize+2*x;let a=(gray(data[i])+gray(data[i+1])+gray(data[i+w as usize])+gray(data[i+w as usize+1])+2)/4;
+      data[y*w as usize+x]=(a<<24)|((red*a/255)<<16)|((green*a/255)<<8)|(blue*a/255);
+    }}
+    let blend=BLENDFUNCTION{BlendOp:AC_SRC_OVER as u8,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:AC_SRC_ALPHA as u8};AlphaBlend(self.dc,r.0,r.1,r.2,r.3,dc,0,0,r.2,r.3,blend);
+    SelectObject(dc,oldfont);SelectObject(dc,oldbmp);DeleteObject(font);DeleteObject(bmp);DeleteDC(dc);
  }}
+
  unsafe fn button(&self,r:R,s:&str,selected:bool,primary:bool,hover:bool){unsafe{
     let c=if primary{ACC}else if selected{SELECT}else if hover{rgb(39,47,61)}else{TILE};let edge=if selected{ACC}else if primary{ACC}else{STROKE};self.round(r,11,c,edge);self.text(r,s,14,if primary{BG}else{TEXT},true,DT_CENTER);
  }}
  unsafe fn glyph(&self,r:R,s:&Settings,pack:&Pack,key:&str,phase:f32,bg:u32){unsafe{
-    if let Some(path)=pack.paths.get(key).filter(|p|p.is_file()){let h=LoadCursorFromFileW(pathwide(path).as_ptr());if !h.is_null(){DrawIconEx(self.dc,r.0,r.1,h,r.2,r.3,0,null_mut(),DI_NORMAL);DestroyCursor(h);return;}}
+    if let Some(path)=pack.paths.get(key).filter(|p|p.is_file()){let h=LoadCursorFromFileW(pathwide(path).as_ptr());if !h.is_null(){let step=anim_step(path,phase);let ok=DrawIconEx(self.dc,r.0,r.1,h,r.2,r.3,step,null_mut(),DI_NORMAL);let ok=ok!=0||DrawIconEx(self.dc,r.0,r.1,h,r.2,r.3,0,null_mut(),DI_NORMAL)!=0;DestroyCursor(h);if ok{return;}}}
     let image=art::draw(key,r.2 as u32,s,phase);let data=image.data();let mut buf=Vec::with_capacity(data.len());let red=bg as u8;let green=(bg>>8)as u8;let blue=(bg>>16)as u8;
     for px in data.chunks_exact(4){let a=255-px[3]as u32;buf.extend([(px[2]as u32+blue as u32*a/255).min(255)as u8,(px[1]as u32+green as u32*a/255).min(255)as u8,(px[0]as u32+red as u32*a/255).min(255)as u8,0]);}
     let mut info:BITMAPINFO=zeroed();info.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;info.bmiHeader.biWidth=r.2;info.bmiHeader.biHeight=-r.3;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
@@ -50,19 +66,20 @@ fn role_rect(i:usize)->R{R(300+(i%6)as i32*130,382+(i/6)as i32*59,124,54)}
 
 struct Studio {
  settings:Settings,draft:Settings,packs:Vec<Pack>,chosen:usize,role:usize,scroll:usize,status:String,engine:Engine,
- active:bool,hover:(i32,i32),slider:Option<u8>,dragging:bool,hex:String,hex_edit:bool,clock:Instant,memory:Option<BackBuffer>,tray:NOTIFYICONDATAW,update_state:UpdateState,update_rx:Option<std::sync::mpsc::Receiver<UpdateMsg>>,
+ active:bool,hover:(i32,i32),slider:Option<u8>,dragging:bool,hex:String,hex_edit:bool,clock:Instant,memory:Option<BackBuffer>,tray:NOTIFYICONDATAW,update_state:UpdateState,update_rx:Option<std::sync::mpsc::Receiver<UpdateMsg>>,settings_page:bool,autostart:bool,force_restore:bool,
 }
 struct BackBuffer{dc:HDC,bmp:HBITMAP,old:HGDIOBJ}
 impl BackBuffer{unsafe fn new(screen:HDC)->Self{unsafe{let dc=CreateCompatibleDC(screen);let bmp=CreateCompatibleBitmap(screen,W,H);let old=SelectObject(dc,bmp);Self{dc,bmp,old}}}}
 impl Drop for BackBuffer{fn drop(&mut self){unsafe{SelectObject(self.dc,self.old);DeleteObject(self.bmp);DeleteDC(self.dc);}}}
 impl Studio{
- fn new(s:Settings,active:bool)->Self{let packs=model::catalog();let chosen=packs.iter().position(|p|p.name==s.pack_name).unwrap_or(0);let hex=fmt_hex(&s);let engine=Engine::start(Config::from(&s,active),false);Self{settings:s.clone(),draft:s,packs,chosen,role:0,scroll:0,status:if active{"СХЕМА ПРИМЕНЕНА".into()}else{"ГОТОВ К НАСТРОЙКЕ".into()},engine,active,hover:(-1,-1),slider:None,dragging:false,hex,hex_edit:false,clock:Instant::now(),memory:None,tray:unsafe{zeroed()},update_state:UpdateState::Idle,update_rx:None}}
+ fn new(s:Settings,active:bool)->Self{let packs=model::catalog();let chosen=packs.iter().position(|p|p.name==s.pack_name).unwrap_or(0);let hex=fmt_hex(&s);let engine=Engine::start(Config::from(&s,active),false);Self{settings:s.clone(),draft:s,packs,chosen,role:0,scroll:0,status:if active{"СХЕМА ПРИМЕНЕНА".into()}else{"ГОТОВ К НАСТРОЙКЕ".into()},engine,active,hover:(-1,-1),slider:None,dragging:false,hex,hex_edit:false,clock:Instant::now(),memory:None,tray:unsafe{zeroed()},update_state:UpdateState::Idle,update_rx:None,settings_page:false,autostart:model::autostart_enabled(),force_restore:false}}
  fn pack(&self)->&Pack{&self.packs[self.chosen]}
  fn select_pack(&mut self,i:usize){if i>=self.packs.len(){return;}self.chosen=i;self.draft.pack_name=self.pack().name.clone();if matches!(self.pack().name.as_str(),"ION"|"ORBIT"){self.draft.scheme=self.pack().name.clone();self.draft.trail_enabled=true;}else{self.draft.scheme="SYSTEM".into();self.draft.trail_enabled=false;}self.status="НАСТРОЙ КУРСОР И ПРИМЕНИ".into();}
  fn cycle(&mut self){let k=ROLES[self.role].key;if self.pack().paths.contains_key(k){self.status="У ФАЙЛА СВОЯ ФОРМА".into();return;}let i=STYLES.iter().position(|s|*s==self.draft.style(k)).unwrap_or(0);self.draft.overrides.insert(k.into(),STYLES[(i+1)%4].into());}
  fn refresh_catalog(&mut self,name:&str){self.packs=model::catalog();self.chosen=self.packs.iter().position(|p|p.name==name).unwrap_or(0);self.scroll=self.chosen.saturating_sub(6);}
  fn apply(&mut self)->Res<()>{let p=self.pack().clone();self.engine.update(&self.settings,false);match model::apply(&self.draft,&p){Ok(_)=>{self.settings=self.draft.clone();self.settings.enabled=true;self.settings.save()?;self.active=true;self.engine.update(&self.settings,true);self.status="СХЕМА ПРИМЕНЕНА".into();Ok(())},Err(e)=>{self.active=false;self.engine.update(&self.settings,false);Err(e)}}}
- fn reset(&mut self,persist:bool)->Res<()>{self.engine.update(&self.settings,false);model::restore()?;self.active=false;if persist{self.settings.enabled=false;self.settings.save()?;}self.status="СИСТЕМНЫЙ КУРСОР ВОССТАНОВЛЕН".into();Ok(())}
+ fn reset(&mut self,persist:bool)->Res<()>{self.engine.update(&self.settings,false);model::restore()?;self.active=false;if persist{self.settings.enabled=false;self.settings.keep_default=false;self.draft.keep_default=false;self.settings.save()?;}self.status="СИСТЕМНЫЙ КУРСОР ВОССТАНОВЛЕН".into();Ok(())}
+ fn finish_exit(&mut self){self.engine.update(&self.settings,false);if model::should_restore_on_exit(self.settings.keep_default,self.force_restore){let _=model::restore();}self.active=false;}
  fn color(&mut self,c:[u8;3]){self.draft.accent=(0xff000000u32|((c[0]as u32)<<16)|((c[1]as u32)<<8)|c[2]as u32)as i32;self.hex=fmt_hex(&self.draft);self.hex_edit=false;}
  fn accept_hex(&mut self){let h=self.hex.trim_start_matches('#');if h.len()==6{if let Ok(v)=u32::from_str_radix(h,16){self.color([(v>>16)as u8,(v>>8)as u8,v as u8]);return;}}self.status="ЦВЕТ: ВПИШИ 6 ЗНАКОВ HEX".into();}
  unsafe fn render(&mut self,hwnd:HWND){unsafe{
@@ -70,7 +87,7 @@ impl Studio{
     if self.memory.is_none(){self.memory=Some(BackBuffer::new(dc));}
     let c=Canvas{dc:self.memory.as_ref().unwrap().dc};
     let rc=ps.rcPaint;
-    if rc.left>=PREVIEW.0&&rc.top>=PREVIEW.1&&rc.right<=PREVIEW.0+PREVIEW.2&&rc.bottom<=PREVIEW.1+PREVIEW.3{self.draw_preview(&c);}else{self.draw_all(&c);}
+    if !self.settings_page&&rc.left>=PREVIEW.0&&rc.top>=PREVIEW.1&&rc.right<=PREVIEW.0+PREVIEW.2&&rc.bottom<=PREVIEW.1+PREVIEW.3{self.draw_preview(&c);}else{self.draw_all(&c);}
     BitBlt(dc,rc.left,rc.top,rc.right-rc.left,rc.bottom-rc.top,c.dc,rc.left,rc.top,SRCCOPY);EndPaint(hwnd,&ps);
  }}
  unsafe fn draw_all(&self,c:&Canvas){unsafe{
@@ -79,13 +96,13 @@ impl Studio{
     c.ellipse(R(22,16,24,24),SELECT,ACC);c.text(R(23,14,23,26),"➤",15,ACC,true,DT_CENTER);
     c.text(R(56,7,130,42),"CursorFlux",20,TEXT,true,DT_LEFT);
     c.text(R(189,8,194,41),&format!("RUST / {}",crate::updater::VERSION),12,MUTED,false,DT_LEFT);
-    c.button(R(736,11,226,39),&self.update_label(),matches!(self.update_state,UpdateState::Available(_)),false,R(736,11,226,39).hit(self.hover.0,self.hover.1));
+    c.button(R(577,11,145,39),if self.settings_page{"Назад"}else{"⚙ Настройки"},self.settings_page,false,R(577,11,145,39).hit(self.hover.0,self.hover.1));c.button(R(736,11,226,39),&self.update_label(),matches!(self.update_state,UpdateState::Available(_)),false,R(736,11,226,39).hit(self.hover.0,self.hover.1));
     for (r,close) in [(R(978,7,54,49),false),(R(1039,7,58,49),true)]{
       let hover=r.hit(self.hover.0,self.hover.1);c.round(r,11,if hover&&close{rgb(83,38,47)}else if hover{TILE}else{BG},if hover{STROKE}else{BG});
       let x=r.0+r.2/2;let y=r.1+r.3/2;
       if close{c.line(x-7,y-7,x+7,y+7,if hover{TEXT}else{MUTED},2);c.line(x-7,y+7,x+7,y-7,if hover{TEXT}else{MUTED},2);}else{c.line(x-8,y+5,x+8,y+5,if hover{TEXT}else{MUTED},2);}
     }
-    c.line(24,62,1086,62,STROKE,1);
+    c.line(24,62,1086,62,STROKE,1);if self.settings_page{self.draw_settings(c);return;}
     // Sidebar: curated motion profiles first, installed schemes underneath.
     c.round(R(24,80,260,660),18,PANEL,STROKE);
     c.text(R(40,91,224,33),"Библиотека",21,TEXT,true,DT_LEFT);
@@ -117,10 +134,10 @@ impl Studio{
     c.round(R(300,80,786,220),18,PANEL,STROKE);
     let color=self.draft.rgb();let highlight=rgb(color[0],color[1],color[2]);
     c.text(R(322,94,205,23),"MOTION STUDIO",11,MUTED,true,DT_LEFT);
-    c.text(R(322,118,217,46),&self.pack().name,32,TEXT,true,DT_LEFT);
+    let name=&self.pack().name;let name_size=if name.chars().count()>17{18}else if name.chars().count()>10{23}else{32};c.text(R(322,118,217,46),name,name_size,TEXT,true,DT_LEFT);
     let desc=if self.draft.scheme=="ORBIT"{"Точка + инерционное кольцо"}else if self.draft.scheme=="ION"{"Минималистичная стрелка"}else{"Нативная схема Windows"};
     c.text(R(322,166,224,34),desc,13,MUTED,false,DT_LEFT);
-    c.line(322,212,532,212,STROKE,1);c.ellipse(R(322,230,9,9),highlight,highlight);c.text(R(339,218,191,34),&format!("{}  /  {} px",fmt_hex(&self.draft),self.draft.pointer_size),15,TEXT,true,DT_LEFT);
+    c.line(322,212,532,212,STROKE,1);if self.draft.scheme=="SYSTEM"{c.text(R(322,218,214,34),"Оригинальные файлы",15,TEXT,true,DT_LEFT);}else{c.ellipse(R(322,230,9,9),highlight,highlight);c.text(R(339,218,191,34),&format!("{}  /  {} px",fmt_hex(&self.draft),self.draft.pointer_size),15,TEXT,true,DT_LEFT);}
     c.text(R(322,253,213,25),if self.active&&self.draft.pack_name==self.settings.pack_name{"●  Схема активна"}else if self.active{"○  Выбран другой набор"}else{"○  Не применено"},12,if self.active{ACC}else{MUTED},false,DT_LEFT);
     self.draw_preview(c);
     // Flat icon grid: only the selected/hovered role has a surface.
@@ -149,12 +166,48 @@ impl Studio{
     c.text(R(300,792,443,19),"Схема применяется после нажатия кнопки.",11,MUTED,false,DT_LEFT);
     c.button(R(752,770,109,41),"Выйти",false,false,false);c.button(R(872,766,214,49),"ПРИМЕНИТЬ",false,true,false);
  }}
+ unsafe fn draw_settings(&self,c:&Canvas){unsafe{
+    c.text(R(28,85,1010,55),"Настройки приложения",30,TEXT,true,DT_LEFT);
+    c.text(R(30,143,1000,30),"Схема Windows и запуск приложения — независимые настройки.",15,MUTED,false,DT_LEFT);
+    c.round(R(24,194,1062,180),18,PANEL,STROKE);
+    c.text(R(46,211,780,35),"Курсор по умолчанию",23,TEXT,true,DT_LEFT);
+    c.text(R(46,250,990,29),"Системная форма останется после полного выхода из CursorFlux.",15,MUTED,false,DT_LEFT);
+    c.text(R(46,279,990,29),"След и кольцо требуют работающего приложения. Для них можно включить автозапуск.",14,MUTED,false,DT_LEFT);
+    c.text(R(46,327,645,30),if self.settings.keep_default{"Сохранение включено: «Применить» меняет схему по умолчанию"}else{"При выходе схема Windows восстанавливается"},14,if self.settings.keep_default{ACC}else{MUTED},true,DT_LEFT);
+    c.button(R(698,316,365,45),if self.settings.keep_default{"Сбрасывать при выходе"}else{"Сделать выбранную схему по умолчанию"},self.settings.keep_default,false,false);
+    c.round(R(24,395,1062,165),18,PANEL,STROKE);
+    c.text(R(46,410,850,40),"Запуск вместе с Windows",23,TEXT,true,DT_LEFT);
+    c.text(R(46,456,985,28),"CursorFlux запустится тихо в трее после входа в Windows.",15,MUTED,false,DT_LEFT);
+    c.text(R(46,510,453,30),if self.autostart{"Автозапуск включён"}else{"Автозапуск выключен"},14,if self.autostart{ACC}else{MUTED},true,DT_LEFT);
+    c.button(R(810,503,253,42),if self.autostart{"Отключить автозапуск"}else{"Включить автозапуск"},self.autostart,false,false);
+    c.round(R(24,581,1062,130),18,PANEL,STROKE);
+    c.text(R(46,597,850,33),"Обновления",20,TEXT,true,DT_LEFT);
+    c.text(R(46,635,965,27),"Версии проверяются по тегам приватного GitHub. Загрузка и установка — только по твоему нажатию.",14,MUTED,false,DT_LEFT);
+    c.text(R(46,668,965,25),&format!("Текущая версия: {}",crate::updater::VERSION),14,ACC,true,DT_LEFT);
+    c.line(24,750,1086,750,STROKE,1);c.button(R(24,766,260,49),"Вернуть системный курсор",false,false,false);c.text(R(300,766,550,48),&self.status,13,ACC,true,DT_LEFT);
+    c.button(R(872,766,214,49),"НАЗАД В СТУДИЮ",false,true,false);
+ }}
+
  unsafe fn draw_preview(&self,c:&Canvas){unsafe{
     let deep=rgb(12,17,25);c.round(PREVIEW,15,deep,rgb(36,47,63));
     let saved=SaveDC(c.dc);IntersectClipRect(c.dc,PREVIEW.0+3,PREVIEW.1+3,PREVIEW.0+PREVIEW.2-3,PREVIEW.1+PREVIEW.3-3);
+    let role=ROLES[self.role].key;
+    c.text(R(PREVIEW.0+16,PREVIEW.1+7,255,24),&format!("LIVE PREVIEW  /  {}",ROLES[self.role].label.to_uppercase()),12,MUTED,true,DT_LEFT);
+    c.text(R(PREVIEW.0+PREVIEW.2-108,PREVIEW.1+7,94,24),"MOTION",12,MUTED,false,DT_RIGHT);
+    let t=self.clock.elapsed().as_secs_f32();
+    // Any installed/imported scheme and every role receive two actual, contrast-safe cursor samples.
+    if self.draft.scheme=="SYSTEM"||self.role!=0{
+      let light=rgb(223,230,239);let dark=rgb(19,27,39);
+      c.round(R(PREVIEW.0+16,PREVIEW.1+39,240,128),13,light,light);c.round(R(PREVIEW.0+265,PREVIEW.1+39,239,128),13,dark,STROKE);
+      c.text(R(PREVIEW.0+29,PREVIEW.1+44,115,22),"СВЕТЛЫЙ ФОН",11,rgb(77,90,111),true,DT_LEFT);c.text(R(PREVIEW.0+278,PREVIEW.1+44,115,22),"ТЁМНЫЙ ФОН",11,MUTED,true,DT_LEFT);
+      let phase=t*360.;let dx=(35.*(t*1.6).sin())as i32;let dy=(13.*(t*3.).sin())as i32;
+      for (center,bg) in [(PREVIEW.0+136,light),(PREVIEW.0+384,dark)]{
+        c.glyph(R(center-24+dx,PREVIEW.1+89+dy,48,48),&self.draft,self.pack(),role,phase,bg);
+      }
+      RestoreDC(c.dc,saved);return;
+    }
     for yy in (PREVIEW.1+18..PREVIEW.1+PREVIEW.3-10).step_by(23){for xx in (PREVIEW.0+18..PREVIEW.0+PREVIEW.2-10).step_by(23){SetPixelV(c.dc,xx,yy,rgb(39,51,65));}}
-    c.text(R(PREVIEW.0+15,PREVIEW.1+9,160,20),"LIVE PREVIEW",11,MUTED,true,DT_LEFT);c.text(R(PREVIEW.0+PREVIEW.2-110,PREVIEW.1+9,96,20),"MOTION",11,MUTED,false,DT_RIGHT);
-    let t=self.clock.elapsed().as_secs_f32();let center=PREVIEW.0 as f32+PREVIEW.2 as f32/2.;let mid=PREVIEW.1 as f32+PREVIEW.3 as f32/2.+8.;
+    let center=PREVIEW.0 as f32+PREVIEW.2 as f32/2.;let mid=PREVIEW.1 as f32+PREVIEW.3 as f32/2.+8.;
     let pos=|n:f32|(center+175.*(n*1.35).sin(),mid+43.*(n*2.7).sin());let (x,y)=pos(t);
     let color=self.draft.rgb();let cc=rgb(color[0],color[1],color[2]);
     if self.draft.trail_enabled&&self.draft.scheme=="ORBIT"{
@@ -176,7 +229,7 @@ impl Studio{
  unsafe fn click(&mut self,hwnd:HWND,x:i32,y:i32){unsafe{
    let r=|xx,yy,w,h|R(xx,yy,w,h).hit(x,y);
    if r(978,7,54,49){ShowWindow(hwnd,SW_MINIMIZE);return;}if r(1039,7,58,49){ShowWindow(hwnd,SW_HIDE);return;}
-   if r(736,11,226,39){self.update_click(hwnd);return;}
+   if r(736,11,226,39){self.update_click(hwnd);return;}if r(577,11,145,39){self.settings_page=!self.settings_page;self.autostart=model::autostart_enabled();return;}if self.settings_page{if r(698,316,365,45){if self.settings.keep_default{self.settings.keep_default=false;self.draft.keep_default=false;if let Err(e)=self.settings.save(){self.error(hwnd,e);}else{self.status="ПРИ ВЫХОДЕ ВОССТАНОВИТСЯ WINDOWS".into();}}else{self.draft.keep_default=true;if let Err(e)=self.apply(){self.error(hwnd,e);}else{self.status="СХЕМА УСТАНОВЛЕНА ПО УМОЛЧАНИЮ".into();}}return;}if r(810,503,253,42){let enabled=!self.autostart;match model::set_autostart(enabled){Ok(())=>{self.autostart=enabled;self.status=if enabled{"АВТОЗАПУСК ВКЛЮЧЁН".into()}else{"АВТОЗАПУСК ВЫКЛЮЧЕН".into()};},Err(e)=>self.error(hwnd,e)}return;}if r(24,766,260,49){if let Err(e)=self.reset(true){self.error(hwnd,e);}return;}if r(872,766,214,49){self.settings_page=false;return;}return;}
    if let Some(i)=self.slider_at(x,y){self.slider=Some(i);SetCapture(hwnd);self.slide(i,x);return;}
    if r(40,145,109,91){self.select_pack(0);return;}if r(155,145,109,91){self.select_pack(1);return;}
    if r(40,275,228,163){if x>=263&&self.packs.len()>7{let max=self.packs.len()-7;self.scroll=((y-275)as usize*max/163).min(max);}else{self.select_pack(self.scroll+2+((y-275)/32)as usize);}return;}
@@ -203,7 +256,7 @@ impl Studio{
         UpdateMsg::Checked(Ok(Some(r)))=>{self.status=format!("ДОСТУПНА ВЕРСИЯ {}",r.version);self.update_state=UpdateState::Available(r);}
         UpdateMsg::Checked(Ok(None))=>{self.status="СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ".into();self.update_state=UpdateState::Current;}
         UpdateMsg::Checked(Err(e))|UpdateMsg::Prepared(Err(e))=>{self.status="ОБНОВЛЕНИЕ НЕ УДАЛОСЬ".into();self.update_state=UpdateState::Error;MessageBoxW(hwnd,wide(&e).as_ptr(),wide("CursorFlux — обновление").as_ptr(),MB_OK|MB_ICONWARNING);}
-        UpdateMsg::Prepared(Ok(path))=>match crate::updater::launch_installer(&path){Ok(())=>{self.status="ПЕРЕЗАПУСК ДЛЯ ОБНОВЛЕНИЯ".into();PostMessageW(hwnd,WM_APP+11,0,0);},Err(e)=>{self.update_state=UpdateState::Error;self.error(hwnd,e);}},
+        UpdateMsg::Prepared(Ok(path))=>match crate::updater::launch_installer(&path){Ok(())=>{self.status="ПЕРЕЗАПУСК ДЛЯ ОБНОВЛЕНИЯ".into();self.force_restore=true;PostMessageW(hwnd,WM_APP+11,0,0);},Err(e)=>{self.update_state=UpdateState::Error;self.error(hwnd,e);}},
     }let _=std::fs::write(model::app_dir().join("update-status.txt"),format!("{} | {:?}",self.status,self.update_state));InvalidateRect(hwnd,null(),0);
  }}
 
@@ -213,6 +266,13 @@ impl Studio{
     match model::import(&p,ROLES[self.role].key,base.as_ref()){Ok(pack)=>{let n=pack.name.clone();self.refresh_catalog(&n);self.select_pack(self.packs.iter().position(|p|p.name==n).unwrap_or(0));self.status=format!("ИМПОРТИРОВАНО: {}",pack.paths.len());},Err(e)=>self.error(hwnd,e)}
  }}
 }
+fn anim_step(path:&std::path::Path,phase:f32)->u32{
+ if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("ani")){return 0;}
+ thread_local!{static COUNTS:RefCell<std::collections::BTreeMap<PathBuf,u32>>=const{RefCell::new(std::collections::BTreeMap::new())};}
+ let n=COUNTS.with(|c|{let mut map=c.borrow_mut();if let Some(n)=map.get(path){return *n;}use std::io::Read;let mut data=Vec::new();if let Ok(f)=std::fs::File::open(path){let _=f.take(64*1024).read_to_end(&mut data);}let n=data.windows(4).position(|w|w==b"anih").and_then(|i|data.get(i+16..i+20)).and_then(|v|v.try_into().ok()).map(u32::from_le_bytes).unwrap_or(1).clamp(1,360);if map.len()>128{map.clear();}map.insert(path.to_owned(),n);n});
+ ((phase.max(0.)/12.)as u32)%n
+}
+
 fn fmt_hex(s:&Settings)->String{let [r,g,b]=s.rgb();format!("#{r:02X}{g:02X}{b:02X}")}
 unsafe fn pick_file(hwnd:HWND)->Option<PathBuf>{unsafe{
  let mut buffer=[0u16;32768];let mut filter:Vec<u16>="Курсоры и ZIP\0*.cur;*.ani;*.zip\0Курсоры\0*.cur;*.ani\0\0".encode_utf16().collect();let mut ofn:OPENFILENAMEW=zeroed();ofn.lStructSize=size_of::<OPENFILENAMEW>()as u32;ofn.hwndOwner=hwnd;ofn.lpstrFilter=filter.as_mut_ptr();ofn.lpstrFile=buffer.as_mut_ptr();ofn.nMaxFile=buffer.len()as u32;ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;if GetOpenFileNameW(&mut ofn)==0{return None;}let n=buffer.iter().position(|&x|x==0).unwrap_or(buffer.len());Some(PathBuf::from(String::from_utf16_lossy(&buffer[..n])))
@@ -223,13 +283,13 @@ unsafe fn pick_folder(hwnd:HWND)->Option<PathBuf>{unsafe{
 thread_local!{static STATE:RefCell<Option<Studio>>=const{RefCell::new(None)};}
 fn point(lp:LPARAM)->(i32,i32){(lp as u16 as i16 as i32,((lp>>16)as u16)as i16 as i32)}
 unsafe extern "system" fn wnd(hwnd:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT{unsafe{
- if msg==WM_NCHITTEST{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);if pt.y>=0&&pt.y<62&&pt.x<730{return HTCAPTION as LRESULT;}return HTCLIENT as LRESULT;}
+ if msg==WM_NCHITTEST{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);if pt.y>=0&&pt.y<62&&pt.x<570{return HTCAPTION as LRESULT;}return HTCLIENT as LRESULT;}
  if msg==WM_ERASEBKGND{return 1;}
  let handled=STATE.with(|state|{
   let Ok(mut cell)=state.try_borrow_mut()else{return None;};let Some(s)=cell.as_mut()else{return None;};
   match msg{
     WM_PAINT=>{s.render(hwnd);Some(0)},
-    WM_TIMER=>{s.poll_update(hwnd);if !s.dragging&&IsWindowVisible(hwnd)!=0&&IsIconic(hwnd)==0{InvalidateRect(hwnd,&PREVIEW.rect(),0);}Some(0)},
+    WM_TIMER=>{s.poll_update(hwnd);if !s.settings_page&&!s.dragging&&IsWindowVisible(hwnd)!=0&&IsIconic(hwnd)==0{InvalidateRect(hwnd,&PREVIEW.rect(),0);}Some(0)},
     WM_ENTERSIZEMOVE=>{s.dragging=true;Some(0)},WM_EXITSIZEMOVE=>{s.dragging=false;InvalidateRect(hwnd,null(),0);Some(0)},
     WM_LBUTTONDOWN=>{let (x,y)=point(lp);s.click(hwnd,x,y);InvalidateRect(hwnd,null(),0);Some(0)},
     WM_LBUTTONDBLCLK=>{let (x,y)=point(lp);if s.select_card(x,y){s.cycle();InvalidateRect(hwnd,null(),0);}Some(0)},
@@ -241,8 +301,8 @@ unsafe extern "system" fn wnd(hwnd:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT{un
     TRAY_MSG=>{let event=lp as u32;if event==WM_LBUTTONDBLCLK||event==WM_LBUTTONUP{ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);}else if event==WM_RBUTTONUP{
        let menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,CMD_SHOW,wide("Открыть CursorFlux").as_ptr());AppendMenuW(menu,MF_STRING,CMD_RESET,wide("Вернуть системный курсор").as_ptr());AppendMenuW(menu,MF_SEPARATOR,0,null());AppendMenuW(menu,MF_STRING,CMD_EXIT,wide("Выйти").as_ptr());let mut p:POINT=zeroed();GetCursorPos(&mut p);SetForegroundWindow(hwnd);let choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,hwnd,null());DestroyMenu(menu);if choice==CMD_SHOW as i32{ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);}else if choice==CMD_RESET as i32{if let Err(e)=s.reset(true){s.error(hwnd,e);}InvalidateRect(hwnd,null(),0);}else if choice==CMD_EXIT as i32{PostMessageW(hwnd,WM_APP+11,0,0);}
     }Some(0)},
-    WM_DESTROY=>{KillTimer(hwnd,TIMER_PREVIEW);Shell_NotifyIconW(NIM_DELETE,&s.tray);let _=s.reset(false);PostQuitMessage(0);Some(0)},
-    _ if msg==WM_APP+11=>{KillTimer(hwnd,TIMER_PREVIEW);Shell_NotifyIconW(NIM_DELETE,&s.tray);let _=s.reset(false);DestroyWindow(hwnd);PostQuitMessage(0);Some(0)},
+    WM_DESTROY=>{KillTimer(hwnd,TIMER_PREVIEW);Shell_NotifyIconW(NIM_DELETE,&s.tray);s.finish_exit();PostQuitMessage(0);Some(0)},
+    _ if msg==WM_APP+11=>{KillTimer(hwnd,TIMER_PREVIEW);Shell_NotifyIconW(NIM_DELETE,&s.tray);s.finish_exit();DestroyWindow(hwnd);PostQuitMessage(0);Some(0)},
     _ if msg==WM_APP+12=>{ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);Some(0)},
     _=>None,
   }
@@ -266,12 +326,12 @@ pub fn run(background:bool)->Res<()>{
   STATE.with(|v|{let mut b=v.borrow_mut();let s=b.as_mut().unwrap();let mut icon:NOTIFYICONDATAW=zeroed();icon.cbSize=size_of::<NOTIFYICONDATAW>()as u32;icon.hWnd=hwnd;icon.uID=1;icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;icon.uCallbackMessage=TRAY_MSG;icon.hIcon=wc.hIcon;let tip=wide("CursorFlux Rust · Настройки");icon.szTip[..tip.len()].copy_from_slice(&tip);Shell_NotifyIconW(NIM_ADD,&icon);s.tray=icon;if desired{if let Err(e)=s.apply(){s.error(hwnd,e);}}});
   SetTimer(hwnd,TIMER_PREVIEW,33,None);if !background{ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);}
   let mut msg:MSG=zeroed();while GetMessageW(&mut msg,null_mut(),0,0)>0{TranslateMessage(&msg);DispatchMessageW(&msg);}
-  STATE.with(|slot|{if let Some(mut s)=slot.borrow_mut().take(){let _=s.reset(false);}});CoUninitialize();Ok(())
+  STATE.with(|slot|{if let Some(mut s)=slot.borrow_mut().take(){s.finish_exit();}});CoUninitialize();Ok(())
  }
 }
 pub fn quit(){unsafe{let h=FindWindowW(wide("CursorFluxNativeStudio").as_ptr(),null());if !h.is_null(){PostMessageW(h,WM_APP+11,0,0);}}}
 pub fn preview_file(path:&std::path::Path)->Res<()>{
- unsafe{let screen=GetDC(null_mut());let buffer=BackBuffer::new(screen);ReleaseDC(null_mut(),screen);let ui=Studio::new(Settings::default(),false);let c=Canvas{dc:buffer.dc};ui.draw_all(&c);
+ unsafe{let screen=GetDC(null_mut());let buffer=BackBuffer::new(screen);ReleaseDC(null_mut(),screen);let mut ui=Studio::new(Settings::default(),false);let mode=std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();if mode=="system"{ui.select_pack(2);ui.role=2;}else if mode=="settings"{ui.settings_page=true;}let c=Canvas{dc:buffer.dc};ui.draw_all(&c);
   let mut info:BITMAPINFO=zeroed();info.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;info.bmiHeader.biWidth=W;info.bmiHeader.biHeight=H;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
   let mut pix=vec![0u8;(W*H*4)as usize];let screen=GetDC(null_mut());SelectObject(buffer.dc,buffer.old);let rows=GetDIBits(screen,buffer.bmp,0,H as u32,pix.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS);SelectObject(buffer.dc,buffer.bmp);ReleaseDC(null_mut(),screen);if rows==0{return Err("Preview image read failed".into());}
   let mut bmp=Vec::with_capacity(54+pix.len());bmp.extend(b"BM");bmp.extend(((54+pix.len())as u32).to_le_bytes());bmp.extend([0u8;4]);bmp.extend(54u32.to_le_bytes());for x in [40u32,W as u32,H as u32]{bmp.extend(x.to_le_bytes());}bmp.extend(1u16.to_le_bytes());bmp.extend(32u16.to_le_bytes());for x in [0u32,(W*H*4)as u32,0,0,0,0]{bmp.extend(x.to_le_bytes());}bmp.extend(pix);std::fs::write(path,bmp)?;drop(ui);Ok(())

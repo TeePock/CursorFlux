@@ -20,10 +20,10 @@ pub fn atomic_json<T:Serialize>(path:&Path,val:&T)->Res<()>{
 pub struct Settings {
     pub accent:i32,pub trail_milliseconds:u32,pub trail_width:f32,pub pointer_size:u32,pub smoothness:u32,
     pub scheme:String,pub shape:String,pub pack_name:String,pub trail_enabled:bool,pub enabled:bool,pub suspend_fullscreen:bool,pub overrides:BTreeMap<String,String>,
-    pub orbit_response:u32,pub click_pulse:bool,pub pulse_strength:f32,
+    pub orbit_response:u32,pub click_pulse:bool,pub pulse_strength:f32,pub keep_default:bool,
 }
 impl Default for Settings {
-    fn default()->Self{Self{accent:0xff2ed8cb_u32 as i32,trail_milliseconds:170,trail_width:2.4,pointer_size:17,smoothness:3,scheme:"ION".into(),shape:"Dart".into(),pack_name:"ION".into(),trail_enabled:true,enabled:true,suspend_fullscreen:true,overrides:BTreeMap::new(),orbit_response:26,click_pulse:true,pulse_strength:4.5}}
+    fn default()->Self{Self{accent:0xff2ed8cb_u32 as i32,trail_milliseconds:170,trail_width:2.4,pointer_size:17,smoothness:3,scheme:"ION".into(),shape:"Dart".into(),pack_name:"ION".into(),trail_enabled:true,enabled:true,suspend_fullscreen:true,overrides:BTreeMap::new(),orbit_response:26,click_pulse:true,pulse_strength:4.5,keep_default:false}}
 }
 impl Settings{
     pub fn load()->Self{let p=app_dir().join("settings.json");let legacy=legacy_dir().join("settings.json");
@@ -133,3 +133,24 @@ pub fn snapshot()->Res<Vec<(String,Option<Vec<u8>>,Option<String>)>>{
     Ok(ROLES.iter().map(|r|{let v=k.get_raw_value(r.key).ok();(r.key.into(),v.as_ref().map(|a|a.bytes.clone()),v.map(|a|format!("{:?}",a.vtype)))}).collect())
 }
 
+
+
+pub fn should_restore_on_exit(keep_default:bool,updating:bool)->bool{!keep_default||updating}
+fn run_command()->String{format!("\"{}\" --background",app_dir().join("CursorFluxRust.exe").display())}
+pub fn autostart_enabled()->bool{
+ RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run").ok()
+  .and_then(|k|k.get_value::<String,_>("CursorFlux").ok()).is_some_and(|v|v.eq_ignore_ascii_case(&run_command()))
+}
+pub fn set_autostart(enabled:bool)->Res<()>{
+ let (key,_)=RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")?;
+ let current=key.get_value::<String,_>("CursorFlux").ok();
+ if current.as_ref().is_some_and(|v|!v.eq_ignore_ascii_case(&run_command())){return Err("В автозапуске уже есть другая запись CursorFlux; она не изменена.".into());}
+ if enabled{key.set_value("CursorFlux",&run_command())?;}else if current.is_some(){key.delete_value("CursorFlux")?;}
+ Ok(())
+}
+#[cfg(test)]mod settings_tests{
+ use super::*;
+ #[test]fn persist_default_logic(){assert!(should_restore_on_exit(false,false));assert!(!should_restore_on_exit(true,false));assert!(should_restore_on_exit(true,true));}
+ #[test]fn settings_serialization(){let mut s=Settings::default();s.keep_default=true;let bytes=serde_json::to_vec(&s).unwrap();let round:Settings=serde_json::from_slice(&bytes).unwrap();assert!(round.keep_default);assert!(!serde_json::from_str::<Settings>("{}").unwrap().keep_default);}
+ #[test]fn startup_command_safe(){let cmd=run_command();assert!(cmd.starts_with('"'));assert!(cmd.ends_with("CursorFluxRust.exe\" --background"));}
+}
