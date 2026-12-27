@@ -4,9 +4,9 @@
 
 Personaliza los 17 punteros de Windows. Elige la forma y el color y prueba una estela que se desvanece o un anillo que sigue al ratón. CursorFlux funciona en Windows 10 y 11 x64 sin .NET.
 
-[![Versión de prueba de CursorFlux 4.4.0 con estela ION, biblioteca de punteros y controles de movimiento](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[![CursorFlux 4.4.0 con estela ION, biblioteca de punteros y controles de movimiento](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
-> La versión de prueba **4.4.0** incluye exportación ZIP, navegación por teclado e interfaz en inglés. Las descargas siguientes corresponden a la versión pública 4.3.0.
+> **CursorFlux 4.4.0** incluye exportación ZIP, navegación por teclado e interfaz en inglés.
 
 ## Descargar y ejecutar
 
@@ -14,9 +14,9 @@ Personaliza los 17 punteros de Windows. Elige la forma y el color y prueba una e
 2. Descarga el ZIP para Windows x64 en **Assets**, no el archivo de código fuente.
 3. Extrae el ZIP en una carpeta propia y ejecuta `CursorFluxRust.exe`.
 
-[Descargar 4.3.0](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
+[Descargar 4.4.0](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
 
-No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal. La interfaz de la versión 4.3.0 está en ruso actualmente.
+No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal.
 
 | Anillo ORBIT y pulso al hacer clic | Archivos CUR y ANI para 17 punteros | Inicio automático y escala |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Con la persistencia activada, las formas estáticas se conservan al cerrar la ap
 
 ## Actualizaciones
 
-El botón superior comprueba nuevas etiquetas estables. El actualizador requiere Git for Windows; el repositorio público permite descargar sin iniciar sesión en GitHub. Se verifica SHA-256 y se hace una copia de seguridad del ejecutable antes de sustituirlo. Se conservan los ajustes y los paquetes importados. También puedes actualizar manualmente descargando el ZIP.
+Desde 4.4.0, CursorFlux descarga actualizaciones con curl sin Git y verifica el SHA-256 de GitHub. Para actualizar desde 4.3.0 sin Git, cierra la aplicación y extrae el nuevo ZIP.
 
 ## Compilación y pruebas
 

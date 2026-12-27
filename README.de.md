@@ -4,9 +4,9 @@
 
 Passe alle 17 Windows-Mauszeiger an. Wähle Farbe und Form und teste eine verblassende Spur oder einen Ring, der der Maus folgt. CursorFlux läuft unter Windows 10 und 11 x64 ohne .NET.
 
-[![Testversion CursorFlux 4.4.0 mit ION-Spur, Zeigerbibliothek und Bewegungseinstellungen](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[![CursorFlux 4.4.0 mit ION-Spur, Zeigerbibliothek und Bewegungseinstellungen](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
-> Testversion **4.4.0** mit ZIP-Export, Tastatursteuerung und englischer Oberfläche. Die folgenden Downloads beziehen sich auf die öffentliche Version 4.3.0.
+> **CursorFlux 4.4.0** mit ZIP-Export, Tastatursteuerung und englischer Oberfläche.
 
 ## Download und Start
 
@@ -14,9 +14,9 @@ Passe alle 17 Windows-Mauszeiger an. Wähle Farbe und Form und teste eine verbla
 2. Lade die Windows-x64-ZIP-Datei unter **Assets** herunter, nicht das Quellcodearchiv.
 3. Entpacke sie in einen eigenen Ordner und starte `CursorFluxRust.exe`.
 
-[Version 4.3.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
+[Version 4.4.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
 
-Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich. Die Programmoberfläche von 4.3.0 ist derzeit auf Russisch.
+Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich.
 
 | ORBIT-Ring mit Klickimpuls | CUR- und ANI-Dateien für 17 Zeiger | Autostart und Skalierung |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Bei aktivierter dauerhafter Auswahl bleiben statische Cursorformen nach dem Been
 
 ## Aktualisierungen
 
-Die Schaltfläche oben prüft neue stabile Versionen. Der aktuelle Updater benötigt Git for Windows; das öffentliche Repository ist ohne GitHub-Anmeldung herunterladbar. Die SHA-256-Prüfung und eine EXE-Sicherung erfolgen vor dem Austausch. Einstellungen und importierte Pakete bleiben erhalten. Ein manueller ZIP-Download ist ebenfalls möglich.
+Ab 4.4.0 lädt CursorFlux Updates mit curl ohne Git herunter und prüft die SHA-256-Prüfsumme von GitHub. Für den Wechsel von 4.3.0 ohne Git das Programm schließen und die neue ZIP-Datei entpacken.
 
 ## Kompilieren und testen
 

@@ -1,24 +1,24 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.3.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.4.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
 Customize all 17 Windows pointers, choose a color and shape, and preview a fading trail or a ring that follows your mouse. CursorFlux runs on Windows 10 and 11 x64 without .NET.
 
-[![CursorFlux 4.4.0 preview with the ION trail, pointer library and motion controls](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[![CursorFlux 4.4.0 with the ION trail, pointer library and motion controls](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
-> Preview build **4.4.0** adds My packs, ZIP export, independent motion, English controls, keyboard navigation and a first-run preview. Updates use system curl and GitHub release digests. The download instructions below refer to the public 4.3.0 release.
+> **CursorFlux 4.4.0** adds My packs, ZIP export, independent motion, English controls, keyboard navigation and a first-run preview.
 
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.3.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.4.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
-[Download v4.3.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
+[Download v4.4.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
 
-No installer, Rust, Cargo, .NET or administrator privileges are required for normal use. The application interface in 4.3.0 is currently in Russian; the documentation translations do not change the UI language.
+No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
 
 | ORBIT ring and click pulse | Assign CUR and ANI files to 17 pointers | Startup and interface scale |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Static cursor shapes can remain after completely closing CursorFlux if persisten
 
 ## Updates
 
-Use the update button at the top of the app to check for a newer stable tag. The current updater needs **Git for Windows**; the repository is public and does not require GitHub sign-in for downloading. It retrieves the tagged ZIP, checks SHA-256, backs up the old executable and then replaces and relaunches it. Your settings and imported packs remain. Automatic installation is not required: you can also download the new ZIP manually.
+Starting with 4.4.0, CursorFlux uses Windows curl to download updates and verifies the SHA-256 digest published by GitHub. Git is no longer required. To upgrade from 4.3.0 without Git, close CursorFlux, extract the new ZIP and run CursorFluxRust.exe.
 
 ## Build and test
 
