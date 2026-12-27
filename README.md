@@ -1,6 +1,6 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/github/v/release/TeePock/CursorFlux?label=download&color=35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.3.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
