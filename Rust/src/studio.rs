@@ -65,9 +65,9 @@ fn clipboard_color(hwnd: HWND) -> Option<String> {
 }
 fn hover_id(x: i32, y: i32) -> i32 {
     let buttons = [
-        R(736, 11, 226, 39),
-        R(978, 7, 54, 49),
-        R(1039, 7, 58, 49),
+        UPDATE_BUTTON,
+        MINIMIZE_BUTTON,
+        CLOSE_BUTTON,
         R(40, 145, 109, 91),
         R(155, 145, 109, 91),
         R(40, 447, 111, 36),
@@ -257,6 +257,24 @@ mod studio_tests {
         assert_eq!(scale_for(0, 96, 2560, 1400, 2560), 125);
         assert_eq!(scale_for(0, 120, 2560, 1400, 2560), 125);
         assert!(scale_for(200, 1920, 1920, 1040, 1920) <= 120);
+    }
+    #[test]
+    fn settings_header_reclaims_hidden_buttons() {
+        for pct in [83, 100, 125, 150, 175, 200] {
+            let at = |x, y, settings| draggable_header(
+                logical(scaled(x, pct), pct), logical(scaled(y, pct), pct), settings);
+            for x in [340, 490] {
+                assert!(at(x, 30, true));
+                assert!(!at(x, 30, false));
+            }
+            for settings in [false, true] {
+                assert!(at(100, 30, settings));
+                for x in [640, 810, 1000, 1060] {
+                    assert!(!at(x, 30, settings));
+                }
+                assert!(!at(340, 90, settings));
+            }
+        }
     }
     #[test]
     fn scaled_coordinates() {
@@ -628,6 +646,18 @@ fn role_rect(i: usize) -> R {
     )
 }
 
+const SETTINGS_BUTTON: R = R(577, 11, 145, 39);
+const UPDATE_BUTTON: R = R(736, 11, 226, 39);
+const MINIMIZE_BUTTON: R = R(978, 7, 54, 49);
+const CLOSE_BUTTON: R = R(1039, 7, 58, 49);
+fn draggable_header(x: i32, y: i32, settings: bool) -> bool {
+    R(0, 0, W, 62).hit(x, y)
+        && (settings || !(LIBRARY.hit(x, y) || EXPORT.hit(x, y)))
+        && ![SETTINGS_BUTTON, UPDATE_BUTTON, MINIMIZE_BUTTON, CLOSE_BUTTON]
+            .iter()
+            .any(|button| button.hit(x, y))
+}
+
 const LIBRARY: R = R(280, 11, 132, 39);
 const EXPORT: R = R(424, 11, 138, 39);
 const EFFECTS: [R; 3] = [
@@ -869,7 +899,7 @@ impl Studio {
         }
     }
     fn targets(&self) -> Vec<R> {
-        let mut v = vec![R(577, 11, 145, 39), R(736, 11, 226, 39)];
+        let mut v = vec![SETTINGS_BUTTON, UPDATE_BUTTON];
         if self.settings_page {
             v.extend([
                 PROFILES,
@@ -1184,7 +1214,7 @@ impl Studio {
                 );
             }
             c.button(
-                R(577, 11, 145, 39),
+                SETTINGS_BUTTON,
                 if self.settings_page {
                     "Назад"
                 } else {
@@ -1192,16 +1222,16 @@ impl Studio {
                 },
                 self.settings_page,
                 false,
-                R(577, 11, 145, 39).hit(self.hover.0, self.hover.1),
+                SETTINGS_BUTTON.hit(self.hover.0, self.hover.1),
             );
             c.button(
-                R(736, 11, 226, 39),
+                UPDATE_BUTTON,
                 &self.update_label(),
                 matches!(self.update_state, UpdateState::Available(_)),
                 false,
-                R(736, 11, 226, 39).hit(self.hover.0, self.hover.1),
+                UPDATE_BUTTON.hit(self.hover.0, self.hover.1),
             );
-            for (r, close) in [(R(978, 7, 54, 49), false), (R(1039, 7, 58, 49), true)] {
+            for (r, close) in [(MINIMIZE_BUTTON, false), (CLOSE_BUTTON, true)] {
                 let hover = r.hit(self.hover.0, self.hover.1);
                 c.round(
                     r,
@@ -2228,19 +2258,19 @@ impl Studio {
                     return;
                 }
             }
-            if r(978, 7, 54, 49) {
+            if MINIMIZE_BUTTON.hit(x, y) {
                 ShowWindow(hwnd, SW_MINIMIZE);
                 return;
             }
-            if r(1039, 7, 58, 49) {
+            if CLOSE_BUTTON.hit(x, y) {
                 ShowWindow(hwnd, SW_HIDE);
                 return;
             }
-            if r(736, 11, 226, 39) {
+            if UPDATE_BUTTON.hit(x, y) {
                 self.update_click(hwnd);
                 return;
             }
-            if r(577, 11, 145, 39) {
+            if SETTINGS_BUTTON.hit(x, y) {
                 self.settings_page = !self.settings_page;
                 self.autostart = model::autostart_enabled();
                 return;
@@ -2818,14 +2848,15 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
             let (x, y) = point(lp);
             let mut pt = POINT { x, y };
             ScreenToClient(hwnd, &mut pt);
-            let pct = STATE
-                .with(|s| {
-                    s.try_borrow()
-                        .ok()
-                        .and_then(|b| b.as_ref().map(|s| s.scale))
-                })
-                .unwrap_or(100);
-            if pt.y >= 0 && pt.y < scaled(62, pct) && pt.x < scaled(276, pct) {
+            let draggable = STATE.with(|state| {
+                let Ok(cell) = state.try_borrow() else { return false };
+                let Some(s) = cell.as_ref() else { return false };
+                if s.intake.is_some() {
+                    return pt.y >= 0 && pt.y < scaled(62, s.scale) && pt.x < scaled(276, s.scale);
+                }
+                draggable_header(logical(pt.x, s.scale), logical(pt.y, s.scale), s.settings_page)
+            });
+            if draggable {
                 return HTCAPTION as LRESULT;
             }
             return HTCLIENT as LRESULT;
@@ -3521,6 +3552,19 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                     {
                         return Err("Monitor resize and rendering mismatch".into());
                     }
+                    // WM_NCHITTEST takes screen coordinates, including negative monitor origins.
+                    let header_hit = |x| {
+                        let mut pt = POINT { x: scaled(x, pct), y: scaled(30, pct) };
+                        ClientToScreen(hwnd, &mut pt);
+                        SendMessageW(hwnd, WM_NCHITTEST, 0, coord(pt.x, pt.y))
+                    };
+                    STATE.with(|s| s.borrow_mut().as_mut().unwrap().settings_page = true);
+                    let can_move = header_hit(420) == HTCAPTION as LRESULT
+                        && header_hit(640) == HTCLIENT as LRESULT;
+                    STATE.with(|s| s.borrow_mut().as_mut().unwrap().settings_page = false);
+                    if !can_move || header_hit(490) != HTCLIENT as LRESULT {
+                        return Err("Settings title bar hit test failed".into());
+                    }
                     if pack_count > 7 {
                         STATE.with(|s| s.borrow_mut().as_mut().unwrap().scroll = 0);
                         let (top, h) = scroll_thumb(pack_count, 0);
@@ -3551,7 +3595,7 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         }
                     }
                     report.push(format!(
-                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS",
+                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS",
                         m.rcMonitor.right - m.rcMonitor.left,
                         m.rcMonitor.bottom - m.rcMonitor.top,
                         pct,
