@@ -1,12 +1,14 @@
 # CursorFlux · Native Rust
 
-> Preview build **4.4.0** adds My packs, ZIP export, independent motion, English controls, keyboard navigation and a first-run preview. Updates use system curl and GitHub release digests. The download instructions below refer to the public 4.3.0 release.
-
 [![Download latest release](https://img.shields.io/badge/download-v4.3.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
-A lightweight native cursor studio for Windows 10/11 x64. Personalize the entire system cursor set, not just the arrow. Written in Rust; no .NET runtime is required.
+Customize all 17 Windows pointers, choose a color and shape, and preview a fading trail or a ring that follows your mouse. CursorFlux runs on Windows 10 and 11 x64 without .NET.
+
+[![CursorFlux 4.4.0 preview with the ION trail, pointer library and motion controls](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+
+> Preview build **4.4.0** adds My packs, ZIP export, independent motion, English controls, keyboard navigation and a first-run preview. Updates use system curl and GitHub release digests. The download instructions below refer to the public 4.3.0 release.
 
 ## Download and run
 
@@ -17,6 +19,10 @@ A lightweight native cursor studio for Windows 10/11 x64. Personalize the entire
 [Download v4.3.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use. The application interface in 4.3.0 is currently in Russian; the documentation translations do not change the UI language.
+
+| ORBIT ring and click pulse | Assign CUR and ANI files to 17 pointers | Startup and interface scale |
+| --- | --- | --- |
+| [![ORBIT ring and click pulse](docs/screenshots/orbit.png)](docs/screenshots/orbit.png) | [![Assign CUR and ANI files to 17 pointers](docs/screenshots/import.png)](docs/screenshots/import.png) | [![Startup and interface scale](docs/screenshots/ensettings-125.png)](docs/screenshots/ensettings-125.png) |
 
 ## Features
 

@@ -1,10 +1,12 @@
 # CursorFlux · Rust nativo
 
-> La versión de prueba **4.4.0** incluye exportación ZIP, navegación por teclado e interfaz en inglés. Las descargas siguientes corresponden a la versión pública 4.3.0.
-
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · **Español**
 
-Un estudio de cursores ligero y nativo para Windows 10/11 x64. Personaliza todos los cursores del sistema, no solo la flecha. Escrito en Rust, sin .NET.
+Personaliza los 17 punteros de Windows. Elige la forma y el color y prueba una estela que se desvanece o un anillo que sigue al ratón. CursorFlux funciona en Windows 10 y 11 x64 sin .NET.
+
+[![Versión de prueba de CursorFlux 4.4.0 con estela ION, biblioteca de punteros y controles de movimiento](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+
+> La versión de prueba **4.4.0** incluye exportación ZIP, navegación por teclado e interfaz en inglés. Las descargas siguientes corresponden a la versión pública 4.3.0.
 
 ## Descargar y ejecutar
 
@@ -15,6 +17,10 @@ Un estudio de cursores ligero y nativo para Windows 10/11 x64. Personaliza todos
 [Descargar 4.3.0](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
 No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal. La interfaz de la versión 4.3.0 está en ruso actualmente.
+
+| Anillo ORBIT y pulso al hacer clic | Archivos CUR y ANI para 17 punteros | Inicio automático y escala |
+| --- | --- | --- |
+| [![Anillo ORBIT y pulso al hacer clic](docs/screenshots/orbit.png)](docs/screenshots/orbit.png) | [![Archivos CUR y ANI para 17 punteros](docs/screenshots/import.png)](docs/screenshots/import.png) | [![Inicio automático y escala](docs/screenshots/ensettings-125.png)](docs/screenshots/ensettings-125.png) |
 
 ## Funciones
 

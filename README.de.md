@@ -1,10 +1,12 @@
 # CursorFlux · Native Rust-Anwendung
 
-> Testversion **4.4.0** mit ZIP-Export, Tastatursteuerung und englischer Oberfläche. Die folgenden Downloads beziehen sich auf die öffentliche Version 4.3.0.
-
 [English](README.md) · [Русский](README.ru.md) · **Deutsch** · [Українська](README.uk.md) · [Español](README.es.md)
 
-Ein schlankes Cursor-Studio für Windows 10/11 x64. Passe alle Systemmauszeiger an, nicht nur den Pfeil. In Rust geschrieben, ohne .NET-Laufzeit.
+Passe alle 17 Windows-Mauszeiger an. Wähle Farbe und Form und teste eine verblassende Spur oder einen Ring, der der Maus folgt. CursorFlux läuft unter Windows 10 und 11 x64 ohne .NET.
+
+[![Testversion CursorFlux 4.4.0 mit ION-Spur, Zeigerbibliothek und Bewegungseinstellungen](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+
+> Testversion **4.4.0** mit ZIP-Export, Tastatursteuerung und englischer Oberfläche. Die folgenden Downloads beziehen sich auf die öffentliche Version 4.3.0.
 
 ## Download und Start
 
@@ -15,6 +17,10 @@ Ein schlankes Cursor-Studio für Windows 10/11 x64. Passe alle Systemmauszeiger 
 [Version 4.3.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
 Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich. Die Programmoberfläche von 4.3.0 ist derzeit auf Russisch.
+
+| ORBIT-Ring mit Klickimpuls | CUR- und ANI-Dateien für 17 Zeiger | Autostart und Skalierung |
+| --- | --- | --- |
+| [![ORBIT-Ring mit Klickimpuls](docs/screenshots/orbit.png)](docs/screenshots/orbit.png) | [![CUR- und ANI-Dateien für 17 Zeiger](docs/screenshots/import.png)](docs/screenshots/import.png) | [![Autostart und Skalierung](docs/screenshots/ensettings-125.png)](docs/screenshots/ensettings-125.png) |
 
 ## Funktionen
 

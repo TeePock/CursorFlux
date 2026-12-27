@@ -1,10 +1,12 @@
 # CursorFlux · Нативний Rust
 
-> Тестова версія **4.4.0** додає експорт ZIP, навігацію з клавіатури й англійський інтерфейс. Нижче наведено завантаження публічної версії 4.3.0.
-
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · **Українська** · [Español](README.es.md)
 
-Легка нативна студія курсорів для Windows 10/11 x64. Налаштовуйте весь набір системних вказівників, а не лише стрілку. Написано на Rust, без .NET.
+Налаштуйте всі 17 вказівників Windows. Виберіть форму й колір, а потім спробуйте згасаючий слід або кільце, що рухається за мишею. CursorFlux працює у Windows 10 і 11 x64 без .NET.
+
+[![Тестова версія CursorFlux 4.4.0 зі слідом ION, бібліотекою вказівників і параметрами руху](docs/screenshots/studio.png)](docs/screenshots/studio.png)
+
+> Тестова версія **4.4.0** додає експорт ZIP, навігацію з клавіатури й англійський інтерфейс. Нижче наведено завантаження публічної версії 4.3.0.
 
 ## Завантажити та запустити
 
@@ -15,6 +17,10 @@
 [Завантажити 4.3.0](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
 Для звичайного запуску не потрібні інсталятор, Rust, Cargo, .NET чи права адміністратора. Інтерфейс 4.3.0 наразі російською.
+
+| Кільце ORBIT і пульсація при натисканні | Призначення файлів CUR і ANI для 17 ролей | Автозапуск і масштаб інтерфейсу |
+| --- | --- | --- |
+| [![Кільце ORBIT і пульсація при натисканні](docs/screenshots/orbit.png)](docs/screenshots/orbit.png) | [![Призначення файлів CUR і ANI для 17 ролей](docs/screenshots/import.png)](docs/screenshots/import.png) | [![Автозапуск і масштаб інтерфейсу](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
 
 ## Можливості
 
