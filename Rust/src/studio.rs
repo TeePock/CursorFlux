@@ -261,8 +261,13 @@ mod studio_tests {
     #[test]
     fn settings_header_reclaims_hidden_buttons() {
         for pct in [83, 100, 125, 150, 175, 200] {
-            let at = |x, y, settings| draggable_header(
-                logical(scaled(x, pct), pct), logical(scaled(y, pct), pct), settings);
+            let at = |x, y, settings| {
+                draggable_header(
+                    logical(scaled(x, pct), pct),
+                    logical(scaled(y, pct), pct),
+                    settings,
+                )
+            };
             for x in [340, 490] {
                 assert!(at(x, 30, true));
                 assert!(!at(x, 30, false));
@@ -653,9 +658,14 @@ const CLOSE_BUTTON: R = R(1039, 7, 58, 49);
 fn draggable_header(x: i32, y: i32, settings: bool) -> bool {
     R(0, 0, W, 62).hit(x, y)
         && (settings || !(LIBRARY.hit(x, y) || EXPORT.hit(x, y)))
-        && ![SETTINGS_BUTTON, UPDATE_BUTTON, MINIMIZE_BUTTON, CLOSE_BUTTON]
-            .iter()
-            .any(|button| button.hit(x, y))
+        && ![
+            SETTINGS_BUTTON,
+            UPDATE_BUTTON,
+            MINIMIZE_BUTTON,
+            CLOSE_BUTTON,
+        ]
+        .iter()
+        .any(|button| button.hit(x, y))
 }
 
 const LIBRARY: R = R(280, 11, 132, 39);
@@ -2849,12 +2859,18 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
             let mut pt = POINT { x, y };
             ScreenToClient(hwnd, &mut pt);
             let draggable = STATE.with(|state| {
-                let Ok(cell) = state.try_borrow() else { return false };
+                let Ok(cell) = state.try_borrow() else {
+                    return false;
+                };
                 let Some(s) = cell.as_ref() else { return false };
                 if s.intake.is_some() {
                     return pt.y >= 0 && pt.y < scaled(62, s.scale) && pt.x < scaled(276, s.scale);
                 }
-                draggable_header(logical(pt.x, s.scale), logical(pt.y, s.scale), s.settings_page)
+                draggable_header(
+                    logical(pt.x, s.scale),
+                    logical(pt.y, s.scale),
+                    s.settings_page,
+                )
             });
             if draggable {
                 return HTCAPTION as LRESULT;
@@ -3554,7 +3570,10 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                     }
                     // WM_NCHITTEST takes screen coordinates, including negative monitor origins.
                     let header_hit = |x| {
-                        let mut pt = POINT { x: scaled(x, pct), y: scaled(30, pct) };
+                        let mut pt = POINT {
+                            x: scaled(x, pct),
+                            y: scaled(30, pct),
+                        };
                         ClientToScreen(hwnd, &mut pt);
                         SendMessageW(hwnd, WM_NCHITTEST, 0, coord(pt.x, pt.y))
                     };
