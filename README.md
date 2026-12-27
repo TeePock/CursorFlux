@@ -9,15 +9,16 @@ A lightweight native cursor studio for Windows 10/11 x64. Personalize the entire
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.2.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.3.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
-[Download v4.2.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip.sha256)
+[Download v4.3.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
-No installer, Rust, Cargo, .NET or administrator privileges are required for normal use. The application interface in 4.2.0 is currently in Russian; the documentation translations do not change the UI language.
+No installer, Rust, Cargo, .NET or administrator privileges are required for normal use. The application interface in 4.3.0 is currently in Russian; the documentation translations do not change the UI language.
 
 ## Features
 
+- Per-monitor 4K/2K scaling (Auto or 100–200%), draggable library scrollbar and a five-second update notice.
 - **ION:** minimalist pointer with a smooth, fading trail and no glow.
 - **ORBIT:** responsive inertial ring with bounded lag, adjustable response and a click pulse.
 - All 17 Windows cursor roles, animated loading indicators, live previews on light and dark backgrounds.

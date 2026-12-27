@@ -20,16 +20,16 @@ pub fn atomic_json<T:Serialize>(path:&Path,val:&T)->Res<()>{
 pub struct Settings {
     pub accent:i32,pub trail_milliseconds:u32,pub trail_width:f32,pub pointer_size:u32,pub smoothness:u32,
     pub scheme:String,pub shape:String,pub pack_name:String,pub trail_enabled:bool,pub enabled:bool,pub suspend_fullscreen:bool,pub overrides:BTreeMap<String,String>,
-    pub orbit_response:u32,pub click_pulse:bool,pub pulse_strength:f32,pub keep_default:bool,
+    pub orbit_response:u32,pub click_pulse:bool,pub pulse_strength:f32,pub keep_default:bool,pub ui_scale:u32,
 }
 impl Default for Settings {
-    fn default()->Self{Self{accent:0xff2ed8cb_u32 as i32,trail_milliseconds:170,trail_width:2.4,pointer_size:17,smoothness:3,scheme:"ION".into(),shape:"Dart".into(),pack_name:"ION".into(),trail_enabled:true,enabled:true,suspend_fullscreen:true,overrides:BTreeMap::new(),orbit_response:26,click_pulse:true,pulse_strength:4.5,keep_default:false}}
+    fn default()->Self{Self{accent:0xff2ed8cb_u32 as i32,trail_milliseconds:170,trail_width:2.4,pointer_size:17,smoothness:3,scheme:"ION".into(),shape:"Dart".into(),pack_name:"ION".into(),trail_enabled:true,enabled:true,suspend_fullscreen:true,overrides:BTreeMap::new(),orbit_response:26,click_pulse:true,pulse_strength:4.5,keep_default:false,ui_scale:0}}
 }
 impl Settings{
     pub fn load()->Self{let p=app_dir().join("settings.json");let legacy=legacy_dir().join("settings.json");
         let p=if p.is_file(){p}else{legacy};
         let mut s=fs::read(p).ok().and_then(|b|serde_json::from_slice::<Self>(&b).ok()).unwrap_or_default();
-        s.pointer_size=s.pointer_size.clamp(12,26);s.trail_milliseconds=s.trail_milliseconds.clamp(70,330);s.trail_width=s.trail_width.clamp(1.2,5.0);s.smoothness=s.smoothness.clamp(1,4);s.orbit_response=s.orbit_response.clamp(12,65);s.pulse_strength=s.pulse_strength.clamp(1.0,8.0);s
+        s.pointer_size=s.pointer_size.clamp(12,26);s.trail_milliseconds=s.trail_milliseconds.clamp(70,330);s.trail_width=s.trail_width.clamp(1.2,5.0);s.smoothness=s.smoothness.clamp(1,4);s.orbit_response=s.orbit_response.clamp(12,65);s.pulse_strength=s.pulse_strength.clamp(1.0,8.0);if ![0,100,125,150,175,200].contains(&s.ui_scale){s.ui_scale=0;}s
     }
     pub fn save(&self)->Res<()>{atomic_json(&app_dir().join("settings.json"),self)}
     pub fn rgb(&self)->[u8;3]{let k=self.accent as u32;[(k>>16) as u8,(k>>8) as u8,k as u8]}

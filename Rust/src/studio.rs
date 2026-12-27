@@ -1,6 +1,6 @@
 use crate::{model::{self,Settings,Pack,ROLES,STYLES,Res,wide,pathwide},art,overlay::{Config,Engine}};
 use std::{cell::RefCell,ptr::{null,null_mut},mem::{size_of,zeroed},path::PathBuf,time::Instant,io};
-use windows_sys::Win32::{Foundation::*,Graphics::{Gdi::*,Dwm::DwmSetWindowAttribute},UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*,Shell::*,Controls::Dialogs::*},System::{LibraryLoader::GetModuleHandleW,Com::{CoInitializeEx,CoUninitialize,CoTaskMemFree,COINIT_APARTMENTTHREADED}}};
+use windows_sys::Win32::{Foundation::*,Graphics::{Gdi::*,Dwm::DwmSetWindowAttribute},UI::{HiDpi::{GetDpiForSystem,GetDpiForWindow},WindowsAndMessaging::*,Input::KeyboardAndMouse::*,Shell::*,Controls::Dialogs::*},System::{LibraryLoader::GetModuleHandleW,Com::{CoInitializeEx,CoUninitialize,CoTaskMemFree,COINIT_APARTMENTTHREADED}}};
 const W:i32=1110;const H:i32=840;const BG:u32=rgb(15,18,24);const PANEL:u32=rgb(23,28,37);const TILE:u32=rgb(31,37,48);const STROKE:u32=rgb(47,59,73);const TEXT:u32=rgb(234,239,247);const MUTED:u32=rgb(150,163,183);const ACC:u32=rgb(72,224,208);const SELECT:u32=rgb(30,58,61);
 fn hover_id(x:i32,y:i32)->i32{
  let buttons=[R(736,11,226,39),R(978,7,54,49),R(1039,7,58,49),R(40,145,109,91),R(155,145,109,91),R(40,447,111,36),R(156,447,112,36),R(40,488,228,28),R(800,319,128,34),R(934,319,152,34),R(24,766,260,49),R(752,770,109,41),R(872,766,214,49)];
@@ -16,10 +16,55 @@ const fn rgb(r:u8,g:u8,b:u8)->u32{r as u32|(g as u32)<<8|(b as u32)<<16}
 #[derive(Clone,Copy)]struct R(i32,i32,i32,i32);
 impl R {fn rect(self)->RECT{RECT{left:self.0,top:self.1,right:self.0+self.2,bottom:self.1+self.3}}fn hit(self,x:i32,y:i32)->bool{x>=self.0&&x<self.0+self.2&&y>=self.1&&y<self.1+self.3}}
 const PREVIEW:R=R(550,96,520,187);
+const SCROLL_TRACK:R=R(255,275,14,163);
+const UI_SCALES:[u32;6]=[0,100,125,150,175,200];
+fn scaled(v:i32,pct:u32)->i32{(v*pct as i32+50)/100}
+fn logical(v:i32,pct:u32)->i32{(v*100).div_euclid(pct as i32)}
+fn pixel_rect(r:R,pct:u32)->RECT{RECT{left:scaled(r.0,pct),top:scaled(r.1,pct),right:scaled(r.0+r.2,pct),bottom:scaled(r.1+r.3,pct)}}
+fn scale_for(request:u32,dpi:u32,work_w:i32,work_h:i32,screen_w:i32)->u32{
+ let auto=(dpi*100/96).max(if screen_w>=3200{150}else if screen_w>=2500{125}else{100}).clamp(100,200);
+ let fit=((work_w-24).max(1)*100/W).min((work_h-24).max(1)*100/H).clamp(50,200) as u32;
+ (if request==0{auto}else{request}).min(fit)
+}
+fn scroll_thumb(packs:usize,offset:usize)->(i32,i32){
+ let total=packs.saturating_sub(2);let max=total.saturating_sub(5);
+ let h=if max==0{SCROLL_TRACK.3}else{(SCROLL_TRACK.3*5/total as i32).max(28)};
+ let y=SCROLL_TRACK.1+if max==0{0}else{((SCROLL_TRACK.3-h) as usize*offset.min(max)/max) as i32};(y,h)
+}
+fn offset_for_thumb(packs:usize,y:i32,grab:i32)->usize{
+ let max=packs.saturating_sub(7);let (_,h)=scroll_thumb(packs,0);let travel=SCROLL_TRACK.3-h;
+ if max==0||travel<=0{return 0;}
+ let pos=(y-grab-SCROLL_TRACK.1).clamp(0,travel) as usize;
+ (pos*max+travel as usize/2)/travel as usize
+}
+fn update_notice_expired(elapsed:std::time::Duration)->bool{elapsed>=std::time::Duration::from_secs(5)}
+unsafe fn monitor_layout(hwnd:HWND,requested:u32)->(u32,RECT){unsafe{
+ let mon=if hwnd.is_null(){MonitorFromPoint(POINT{x:0,y:0},MONITOR_DEFAULTTOPRIMARY)}else{MonitorFromWindow(hwnd,MONITOR_DEFAULTTONEAREST)};
+ let mut info:MONITORINFO=zeroed();info.cbSize=size_of::<MONITORINFO>() as u32;
+ if GetMonitorInfoW(mon,&mut info)==0{info.rcWork=RECT{left:0,top:0,right:GetSystemMetrics(SM_CXSCREEN),bottom:GetSystemMetrics(SM_CYSCREEN)};info.rcMonitor=info.rcWork;}
+ let dpi=if hwnd.is_null(){GetDpiForSystem()}else{GetDpiForWindow(hwnd)};
+ let r=info.rcWork;(scale_for(requested,dpi,r.right-r.left,r.bottom-r.top,info.rcMonitor.right-info.rcMonitor.left),r)
+}}
+unsafe fn set_scale_window(hwnd:HWND,pct:u32,work:RECT){unsafe{
+ let (w,h)=(scaled(W,pct),scaled(H,pct));let mut old:RECT=zeroed();GetWindowRect(hwnd,&mut old);
+ let x=old.left.clamp(work.left,(work.right-w).max(work.left));let y=old.top.clamp(work.top,(work.bottom-h).max(work.top));
+ SetWindowPos(hwnd,null_mut(),x,y,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
+ let rad=scaled(19,pct);let round=CreateRoundRectRgn(0,0,w+1,h+1,rad,rad);if SetWindowRgn(hwnd,round,1)==0{DeleteObject(round);}
+ InvalidateRect(hwnd,null(),0);
+}}
+unsafe fn map_canvas(dc:HDC,pct:u32){unsafe{SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,W,H,null_mut());SetViewportExtEx(dc,scaled(W,pct),scaled(H,pct),null_mut());}}
+#[cfg(test)]mod studio_tests{
+ use super::*;
+ #[test]fn auto_scale_and_fit(){assert_eq!(scale_for(0,96,3840,2120,3840),150);assert_eq!(scale_for(0,144,3840,2120,3840),150);assert_eq!(scale_for(0,96,1920,1040,1920),100);assert_eq!(scale_for(0,96,2560,1400,2560),125);assert_eq!(scale_for(0,120,2560,1400,2560),125);assert!(scale_for(200,1920,1920,1040,1920)<=120);}
+ #[test]fn scaled_coordinates(){for pct in [100,125,150,175,200]{assert!((logical(scaled(263,pct),pct)-263).abs()<=1);assert!((logical(scaled(503,pct),pct)-503).abs()<=1);}}
+ #[test]fn thumb_roundtrip(){for n in [2usize,7,18,40,130]{let max=n.saturating_sub(7);for i in 0..=max{let(y,h)=scroll_thumb(n,i);assert!(y>=275&&y+h<=438);let got=offset_for_thumb(n,y+h/2,h/2);assert!(got.abs_diff(i)<=1);}assert_eq!(offset_for_thumb(n,1000,0),max);assert_eq!(offset_for_thumb(n,-1000,0),0);}}
+ #[test]fn five_second_notice(){assert!(!update_notice_expired(std::time::Duration::from_millis(4999)));assert!(update_notice_expired(std::time::Duration::from_secs(5)));}
+}
+
 const SLIDER_SIZE:R=R(378,618,158,24);const SLIDER_SMOOTH:R=R(686,618,123,24);
 const SLIDER_LENGTH:R=R(378,656,158,24);const SLIDER_WIDTH:R=R(686,656,123,24);
 const SLIDER_RESPONSE:R=R(378,696,158,24);
-struct Canvas{dc:HDC}
+struct Canvas{dc:HDC,scale:u32}
 impl Canvas{
  unsafe fn fill(&self,r:R,c:u32){unsafe{let b=CreateSolidBrush(c);FillRect(self.dc,&r.rect(),b);DeleteObject(b);}}
  unsafe fn round(&self,r:R,rad:i32,c:u32,edge:u32){unsafe{let b=CreateSolidBrush(c);let p=CreatePen(PS_SOLID,1,edge);let ob=SelectObject(self.dc,b);let op=SelectObject(self.dc,p);RoundRect(self.dc,r.0,r.1,r.0+r.2,r.1+r.3,rad,rad);SelectObject(self.dc,ob);SelectObject(self.dc,op);DeleteObject(b);DeleteObject(p);}}
@@ -28,20 +73,22 @@ impl Canvas{
  unsafe fn text(&self,r:R,s:&str,size:i32,color:u32,bold:bool,align:u32){unsafe{
     // Grayscale supersampled glyph mask. Downsample 2x before compositing: no ClearType RGB fringing.
     if r.2<=0||r.3<=0||s.is_empty(){return;}
-    let (w,h)=(r.2*2,r.3*2);let dc=CreateCompatibleDC(self.dc);if dc.is_null(){return;}
+    let pw=(scaled(r.0+r.2,self.scale)-scaled(r.0,self.scale)).max(1);let ph=(scaled(r.1+r.3,self.scale)-scaled(r.1,self.scale)).max(1);let (w,h)=(pw*2,ph*2);let dc=CreateCompatibleDC(self.dc);if dc.is_null(){return;}
     let mut info:BITMAPINFO=zeroed();info.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
     let mut bits=null_mut();let bmp=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&mut bits,null_mut(),0);
     if bmp.is_null()||bits.is_null(){DeleteDC(dc);return;}
     let oldbmp=SelectObject(dc,bmp);let data=std::slice::from_raw_parts_mut(bits.cast::<u32>(),(w*h)as usize);data.fill(0);
-    let name=wide("Segoe UI");let font=CreateFontW(-size*2,0,0,0,if bold{600}else{400},0,0,0,DEFAULT_CHARSET as u32,OUT_DEFAULT_PRECIS as u32,CLIP_DEFAULT_PRECIS as u32,ANTIALIASED_QUALITY as u32,DEFAULT_PITCH as u32,name.as_ptr());
+    let name=wide("Segoe UI");let font=CreateFontW(-scaled(size+if size<=13{1}else{0},self.scale)*2,0,0,0,if bold{600}else{400},0,0,0,DEFAULT_CHARSET as u32,OUT_DEFAULT_PRECIS as u32,CLIP_DEFAULT_PRECIS as u32,ANTIALIASED_QUALITY as u32,DEFAULT_PITCH as u32,name.as_ptr());
     let oldfont=SelectObject(dc,font);SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0xFFFFFF);let t=wide(s);let mut rect=RECT{left:0,top:0,right:w,bottom:h};DrawTextW(dc,t.as_ptr(),t.len()as i32-1,&mut rect,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|align);GdiFlush();
     let (red,green,blue)=(color&255,(color>>8)&255,(color>>16)&255);
     let gray=|v:u32|((v&255)+((v>>8)&255)+((v>>16)&255))/3;
-    for y in 0..r.3 as usize{for x in 0..r.2 as usize{
+    for y in 0..ph as usize{for x in 0..pw as usize{
       let i=2*y*w as usize+2*x;let a=(gray(data[i])+gray(data[i+1])+gray(data[i+w as usize])+gray(data[i+w as usize+1])+2)/4;
-      data[y*w as usize+x]=(a<<24)|((red*a/255)<<16)|((green*a/255)<<8)|(blue*a/255);
+      data[y*pw as usize+x]=(a<<24)|((red*a/255)<<16)|((green*a/255)<<8)|(blue*a/255);
     }}
-    let blend=BLENDFUNCTION{BlendOp:AC_SRC_OVER as u8,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:AC_SRC_ALPHA as u8};AlphaBlend(self.dc,r.0,r.1,r.2,r.3,dc,0,0,r.2,r.3,blend);
+    // Compact the mask into a top-down DIB with the physical target stride.
+    let mut dstinfo:BITMAPINFO=zeroed();dstinfo.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;dstinfo.bmiHeader.biWidth=pw;dstinfo.bmiHeader.biHeight=-ph;dstinfo.bmiHeader.biPlanes=1;dstinfo.bmiHeader.biBitCount=32;dstinfo.bmiHeader.biCompression=BI_RGB;let mut dstbits=null_mut();let dst=CreateDIBSection(dc,&dstinfo,DIB_RGB_COLORS,&mut dstbits,null_mut(),0);if dst.is_null()||dstbits.is_null(){SelectObject(dc,oldfont);SelectObject(dc,oldbmp);DeleteObject(font);DeleteObject(bmp);DeleteDC(dc);return;}std::ptr::copy_nonoverlapping(data.as_ptr(),dstbits.cast::<u32>(),(pw*ph)as usize);SelectObject(dc,dst);
+    let blend=BLENDFUNCTION{BlendOp:AC_SRC_OVER as u8,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:AC_SRC_ALPHA as u8};AlphaBlend(self.dc,r.0,r.1,r.2,r.3,dc,0,0,pw,ph,blend);SelectObject(dc,oldbmp);DeleteObject(dst);
     SelectObject(dc,oldfont);SelectObject(dc,oldbmp);DeleteObject(font);DeleteObject(bmp);DeleteDC(dc);
  }}
 
@@ -60,19 +107,19 @@ impl Canvas{
     let mid=r.1+r.3/2;let x=r.0+((r.2-5)as f32*((val-min)/(max-min)).clamp(0.,1.))as i32;self.line(r.0,mid,r.0+r.2,mid,STROKE,4);self.line(r.0,mid,x,mid,ACC,4);self.ellipse(R(x-5,mid-5,10,10),ACC,ACC);self.text(R(r.0+r.2+10,r.1,53,r.3),display,13,ACC,true,DT_LEFT);
  }}
 }
-#[derive(Clone,Debug)]enum UpdateState{Idle,Checking,Current,Available(crate::updater::Release),Downloading,Error}
+#[derive(Clone,Debug)]enum UpdateState{Idle,Checking,Current(Instant),Available(crate::updater::Release),Downloading,Error}
 enum UpdateMsg{Checked(Result<Option<crate::updater::Release>,String>),Prepared(Result<PathBuf,String>)}
 fn role_rect(i:usize)->R{R(300+(i%6)as i32*130,382+(i/6)as i32*59,124,54)}
 
 struct Studio {
- settings:Settings,draft:Settings,packs:Vec<Pack>,chosen:usize,role:usize,scroll:usize,status:String,engine:Engine,
+ settings:Settings,draft:Settings,packs:Vec<Pack>,chosen:usize,role:usize,scroll:usize,scroll_grab:Option<i32>,scale:u32,status:String,engine:Engine,
  active:bool,hover:(i32,i32),slider:Option<u8>,dragging:bool,hex:String,hex_edit:bool,clock:Instant,memory:Option<BackBuffer>,tray:NOTIFYICONDATAW,update_state:UpdateState,update_rx:Option<std::sync::mpsc::Receiver<UpdateMsg>>,settings_page:bool,autostart:bool,force_restore:bool,
 }
 struct BackBuffer{dc:HDC,bmp:HBITMAP,old:HGDIOBJ}
-impl BackBuffer{unsafe fn new(screen:HDC)->Self{unsafe{let dc=CreateCompatibleDC(screen);let bmp=CreateCompatibleBitmap(screen,W,H);let old=SelectObject(dc,bmp);Self{dc,bmp,old}}}}
+impl BackBuffer{unsafe fn new(screen:HDC,scale:u32)->Self{unsafe{let dc=CreateCompatibleDC(screen);let bmp=CreateCompatibleBitmap(screen,scaled(W,scale),scaled(H,scale));let old=SelectObject(dc,bmp);Self{dc,bmp,old}}}}
 impl Drop for BackBuffer{fn drop(&mut self){unsafe{SelectObject(self.dc,self.old);DeleteObject(self.bmp);DeleteDC(self.dc);}}}
 impl Studio{
- fn new(s:Settings,active:bool)->Self{let packs=model::catalog();let chosen=packs.iter().position(|p|p.name==s.pack_name).unwrap_or(0);let hex=fmt_hex(&s);let engine=Engine::start(Config::from(&s,active),false);Self{settings:s.clone(),draft:s,packs,chosen,role:0,scroll:0,status:if active{"СХЕМА ПРИМЕНЕНА".into()}else{"ГОТОВ К НАСТРОЙКЕ".into()},engine,active,hover:(-1,-1),slider:None,dragging:false,hex,hex_edit:false,clock:Instant::now(),memory:None,tray:unsafe{zeroed()},update_state:UpdateState::Idle,update_rx:None,settings_page:false,autostart:model::autostart_enabled(),force_restore:false}}
+ fn new(s:Settings,active:bool)->Self{let packs=model::catalog();let chosen=packs.iter().position(|p|p.name==s.pack_name).unwrap_or(0);let hex=fmt_hex(&s);let engine=Engine::start(Config::from(&s,active),false);Self{settings:s.clone(),draft:s,packs,chosen,role:0,scroll:0,scroll_grab:None,scale:100,status:if active{"СХЕМА ПРИМЕНЕНА".into()}else{"ГОТОВ К НАСТРОЙКЕ".into()},engine,active,hover:(-1,-1),slider:None,dragging:false,hex,hex_edit:false,clock:Instant::now(),memory:None,tray:unsafe{zeroed()},update_state:UpdateState::Idle,update_rx:None,settings_page:false,autostart:model::autostart_enabled(),force_restore:false}}
  fn pack(&self)->&Pack{&self.packs[self.chosen]}
  fn select_pack(&mut self,i:usize){if i>=self.packs.len(){return;}self.chosen=i;self.draft.pack_name=self.pack().name.clone();if matches!(self.pack().name.as_str(),"ION"|"ORBIT"){self.draft.scheme=self.pack().name.clone();self.draft.trail_enabled=true;}else{self.draft.scheme="SYSTEM".into();self.draft.trail_enabled=false;}self.status="НАСТРОЙ КУРСОР И ПРИМЕНИ".into();}
  fn cycle(&mut self){let k=ROLES[self.role].key;if self.pack().paths.contains_key(k){self.status="У ФАЙЛА СВОЯ ФОРМА".into();return;}let i=STYLES.iter().position(|s|*s==self.draft.style(k)).unwrap_or(0);self.draft.overrides.insert(k.into(),STYLES[(i+1)%4].into());}
@@ -84,10 +131,10 @@ impl Studio{
  fn accept_hex(&mut self){let h=self.hex.trim_start_matches('#');if h.len()==6{if let Ok(v)=u32::from_str_radix(h,16){self.color([(v>>16)as u8,(v>>8)as u8,v as u8]);return;}}self.status="ЦВЕТ: ВПИШИ 6 ЗНАКОВ HEX".into();}
  unsafe fn render(&mut self,hwnd:HWND){unsafe{
     let mut ps:PAINTSTRUCT=zeroed();let dc=BeginPaint(hwnd,&mut ps);
-    if self.memory.is_none(){self.memory=Some(BackBuffer::new(dc));}
-    let c=Canvas{dc:self.memory.as_ref().unwrap().dc};
-    let rc=ps.rcPaint;
-    if !self.settings_page&&rc.left>=PREVIEW.0&&rc.top>=PREVIEW.1&&rc.right<=PREVIEW.0+PREVIEW.2&&rc.bottom<=PREVIEW.1+PREVIEW.3{self.draw_preview(&c);}else{self.draw_all(&c);}
+    if self.memory.is_none(){self.memory=Some(BackBuffer::new(dc,self.scale));}
+    let c=Canvas{dc:self.memory.as_ref().unwrap().dc,scale:self.scale};
+    let rc=ps.rcPaint;let pr=pixel_rect(PREVIEW,self.scale);let saved=SaveDC(c.dc);map_canvas(c.dc,self.scale);
+    if !self.settings_page&&rc.left>=pr.left&&rc.top>=pr.top&&rc.right<=pr.right&&rc.bottom<=pr.bottom{self.draw_preview(&c);}else{self.draw_all(&c);}RestoreDC(c.dc,saved);
     BitBlt(dc,rc.left,rc.top,rc.right-rc.left,rc.bottom-rc.top,c.dc,rc.left,rc.top,SRCCOPY);EndPaint(hwnd,&ps);
  }}
  unsafe fn draw_all(&self,c:&Canvas){unsafe{
@@ -95,7 +142,7 @@ impl Studio{
     // Integrated window chrome: generous target sizes, real strokes for window icons.
     c.ellipse(R(22,16,24,24),SELECT,ACC);c.text(R(23,14,23,26),"➤",15,ACC,true,DT_CENTER);
     c.text(R(56,7,130,42),"CursorFlux",20,TEXT,true,DT_LEFT);
-    c.text(R(189,8,194,41),&format!("RUST / {}",crate::updater::VERSION),12,MUTED,false,DT_LEFT);
+    c.text(R(189,8,194,41),&format!("v{}",crate::updater::VERSION),12,MUTED,false,DT_LEFT);
     c.button(R(577,11,145,39),if self.settings_page{"Назад"}else{"⚙ Настройки"},self.settings_page,false,R(577,11,145,39).hit(self.hover.0,self.hover.1));c.button(R(736,11,226,39),&self.update_label(),matches!(self.update_state,UpdateState::Available(_)),false,R(736,11,226,39).hit(self.hover.0,self.hover.1));
     for (r,close) in [(R(978,7,54,49),false),(R(1039,7,58,49),true)]{
       let hover=r.hit(self.hover.0,self.hover.1);c.round(r,11,if hover&&close{rgb(83,38,47)}else if hover{TILE}else{BG},if hover{STROKE}else{BG});
@@ -117,12 +164,12 @@ impl Studio{
     }
     c.text(R(40,247,202,25),"УСТАНОВЛЕННЫЕ",11,MUTED,true,DT_LEFT);c.text(R(242,247,25,25),&self.packs.len().saturating_sub(2).to_string(),11,MUTED,false,DT_RIGHT);
     let list=R(40,275,228,163);
-    for row in 0..5{let i=self.scroll+row+2;if i>=self.packs.len(){break;}let y=list.1+row as i32*32;let rect=R(list.0,y,list.2-11,30);let active=i==self.chosen;
+    for row in 0..5{let i=self.scroll+row+2;if i>=self.packs.len(){break;}let y=list.1+row as i32*32;let rect=R(list.0,y,list.2-17,30);let active=i==self.chosen;
       if active{c.round(rect,8,SELECT,SELECT);c.line(rect.0+1,y+5,rect.0+1,y+25,ACC,2);}
       else if rect.hit(self.hover.0,self.hover.1){c.round(rect,8,TILE,TILE);}
       let p=&self.packs[i];c.text(R(rect.0+9,y,rect.2-70,30),&p.name,13,if active{ACC}else{TEXT},active,DT_LEFT);c.text(R(rect.0+rect.2-60,y,57,30),&p.kind,9,MUTED,false,DT_RIGHT);
     }
-    if self.packs.len()>7{let max=self.packs.len()-7;let h=(163*5/self.packs.len().saturating_sub(2)).max(25)as i32;let y=275+((163-h)as usize*self.scroll/max)as i32;c.round(R(264,275,3,163),3,STROKE,STROKE);c.round(R(263,y,5,h),5,MUTED,MUTED);}
+    if self.packs.len()>7{let(y,h)=scroll_thumb(self.packs.len(),self.scroll);c.round(R(260,275,7,163),7,STROKE,STROKE);let color=if self.scroll_grab.is_some()||SCROLL_TRACK.hit(self.hover.0,self.hover.1){ACC}else{MUTED};c.round(R(257,y,12,h),9,color,color);}
     c.button(R(40,447,111,36),"+ Файл / ZIP",false,false,R(40,447,111,36).hit(self.hover.0,self.hover.1));c.button(R(156,447,112,36),"Папка",false,false,R(156,447,112,36).hit(self.hover.0,self.hover.1));
     c.text(R(40,488,228,28),"↻  Обновить список",13,ACC,true,DT_CENTER);c.line(40,522,268,522,STROKE,1);
     c.text(R(40,530,228,24),"ФОРМА",11,MUTED,true,DT_LEFT);
@@ -163,7 +210,7 @@ impl Studio{
     c.line(24,750,1086,750,STROKE,1);
     c.button(R(24,766,260,49),"Вернуть системный курсор",false,false,false);
     c.text(R(300,766,443,25),&self.status,12,ACC,true,DT_LEFT);
-    c.text(R(300,792,443,19),"Схема применяется после нажатия кнопки.",11,MUTED,false,DT_LEFT);
+    c.text(R(300,792,443,19),if self.draft.scheme=="SYSTEM"{"Схема применяется после нажатия кнопки."}else{"След и кольцо работают, пока CursorFlux в трее."},11,MUTED,false,DT_LEFT);
     c.button(R(752,770,109,41),"Выйти",false,false,false);c.button(R(872,766,214,49),"ПРИМЕНИТЬ",false,true,false);
  }}
  unsafe fn draw_settings(&self,c:&Canvas){unsafe{
@@ -172,7 +219,7 @@ impl Studio{
     c.round(R(24,194,1062,180),18,PANEL,STROKE);
     c.text(R(46,211,780,35),"Курсор по умолчанию",23,TEXT,true,DT_LEFT);
     c.text(R(46,250,990,29),"Системная форма останется после полного выхода из CursorFlux.",15,MUTED,false,DT_LEFT);
-    c.text(R(46,279,990,29),"След и кольцо требуют работающего приложения. Для них можно включить автозапуск.",14,MUTED,false,DT_LEFT);
+    c.text(R(46,279,990,29),"При полном выходе след ION и кольцо ORBIT исчезнут. Оставь приложение в трее и включи автозапуск.",14,MUTED,false,DT_LEFT);
     c.text(R(46,327,645,30),if self.settings.keep_default{"Сохранение включено: «Применить» меняет схему по умолчанию"}else{"При выходе схема Windows восстанавливается"},14,if self.settings.keep_default{ACC}else{MUTED},true,DT_LEFT);
     c.button(R(698,316,365,45),if self.settings.keep_default{"Сбрасывать при выходе"}else{"Сделать выбранную схему по умолчанию"},self.settings.keep_default,false,false);
     c.round(R(24,395,1062,165),18,PANEL,STROKE);
@@ -181,9 +228,10 @@ impl Studio{
     c.text(R(46,510,453,30),if self.autostart{"Автозапуск включён"}else{"Автозапуск выключен"},14,if self.autostart{ACC}else{MUTED},true,DT_LEFT);
     c.button(R(810,503,253,42),if self.autostart{"Отключить автозапуск"}else{"Включить автозапуск"},self.autostart,false,false);
     c.round(R(24,581,1062,130),18,PANEL,STROKE);
-    c.text(R(46,597,850,33),"Обновления",20,TEXT,true,DT_LEFT);
-    c.text(R(46,635,965,27),"Версии проверяются по тегам приватного GitHub. Загрузка и установка — только по твоему нажатию.",14,MUTED,false,DT_LEFT);
-    c.text(R(46,668,965,25),&format!("Текущая версия: {}",crate::updater::VERSION),14,ACC,true,DT_LEFT);
+    c.text(R(46,594,850,33),"Масштаб интерфейса",20,TEXT,true,DT_LEFT);
+    c.text(R(46,632,420,26),&format!("Текущий масштаб: {}% · подстраивается под экран",self.scale),14,MUTED,false,DT_LEFT);
+    for (i,pct) in UI_SCALES.iter().enumerate(){let r=R(490+i as i32*95,631,88,37);let label=if *pct==0{"Авто".into()}else{format!("{pct}%")};c.button(r,&label,self.settings.ui_scale==*pct,false,r.hit(self.hover.0,self.hover.1));}
+    c.text(R(46,674,965,25),"Масштаб меняет только интерфейс, не размер системного курсора.",13,MUTED,false,DT_LEFT);
     c.line(24,750,1086,750,STROKE,1);c.button(R(24,766,260,49),"Вернуть системный курсор",false,false,false);c.text(R(300,766,550,48),&self.status,13,ACC,true,DT_LEFT);
     c.button(R(872,766,214,49),"НАЗАД В СТУДИЮ",false,true,false);
  }}
@@ -229,10 +277,10 @@ impl Studio{
  unsafe fn click(&mut self,hwnd:HWND,x:i32,y:i32){unsafe{
    let r=|xx,yy,w,h|R(xx,yy,w,h).hit(x,y);
    if r(978,7,54,49){ShowWindow(hwnd,SW_MINIMIZE);return;}if r(1039,7,58,49){ShowWindow(hwnd,SW_HIDE);return;}
-   if r(736,11,226,39){self.update_click(hwnd);return;}if r(577,11,145,39){self.settings_page=!self.settings_page;self.autostart=model::autostart_enabled();return;}if self.settings_page{if r(698,316,365,45){if self.settings.keep_default{self.settings.keep_default=false;self.draft.keep_default=false;if let Err(e)=self.settings.save(){self.error(hwnd,e);}else{self.status="ПРИ ВЫХОДЕ ВОССТАНОВИТСЯ WINDOWS".into();}}else{self.draft.keep_default=true;if let Err(e)=self.apply(){self.error(hwnd,e);}else{self.status="СХЕМА УСТАНОВЛЕНА ПО УМОЛЧАНИЮ".into();}}return;}if r(810,503,253,42){let enabled=!self.autostart;match model::set_autostart(enabled){Ok(())=>{self.autostart=enabled;self.status=if enabled{"АВТОЗАПУСК ВКЛЮЧЁН".into()}else{"АВТОЗАПУСК ВЫКЛЮЧЕН".into()};},Err(e)=>self.error(hwnd,e)}return;}if r(24,766,260,49){if let Err(e)=self.reset(true){self.error(hwnd,e);}return;}if r(872,766,214,49){self.settings_page=false;return;}return;}
+   if r(736,11,226,39){self.update_click(hwnd);return;}if r(577,11,145,39){self.settings_page=!self.settings_page;self.autostart=model::autostart_enabled();return;}if self.settings_page{for(i,pct)in UI_SCALES.iter().enumerate(){if r(490+i as i32*95,631,88,37){self.settings.ui_scale=*pct;self.draft.ui_scale=*pct;if let Err(e)=self.settings.save(){self.error(hwnd,e);}PostMessageW(hwnd,WM_APP+13,0,0);return;}}if r(698,316,365,45){if self.settings.keep_default{self.settings.keep_default=false;self.draft.keep_default=false;if let Err(e)=self.settings.save(){self.error(hwnd,e);}else{self.status="ПРИ ВЫХОДЕ ВОССТАНОВИТСЯ WINDOWS".into();}}else{self.draft.keep_default=true;if let Err(e)=self.apply(){self.error(hwnd,e);}else{self.status="СХЕМА УСТАНОВЛЕНА ПО УМОЛЧАНИЮ".into();}}return;}if r(810,503,253,42){let enabled=!self.autostart;match model::set_autostart(enabled){Ok(())=>{self.autostart=enabled;self.status=if enabled{"АВТОЗАПУСК ВКЛЮЧЁН".into()}else{"АВТОЗАПУСК ВЫКЛЮЧЕН".into()};},Err(e)=>self.error(hwnd,e)}return;}if r(24,766,260,49){if let Err(e)=self.reset(true){self.error(hwnd,e);}return;}if r(872,766,214,49){self.settings_page=false;return;}return;}
    if let Some(i)=self.slider_at(x,y){self.slider=Some(i);SetCapture(hwnd);self.slide(i,x);return;}
    if r(40,145,109,91){self.select_pack(0);return;}if r(155,145,109,91){self.select_pack(1);return;}
-   if r(40,275,228,163){if x>=263&&self.packs.len()>7{let max=self.packs.len()-7;self.scroll=((y-275)as usize*max/163).min(max);}else{self.select_pack(self.scroll+2+((y-275)/32)as usize);}return;}
+   if SCROLL_TRACK.hit(x,y)&&self.packs.len()>7{let(top,h)=scroll_thumb(self.packs.len(),self.scroll);let grab=if y>=top&&y<top+h{y-top}else{h/2};self.scroll_grab=Some(grab);SetCapture(hwnd);self.scroll=offset_for_thumb(self.packs.len(),y,grab);return;}if r(40,275,211,160){self.select_pack(self.scroll+2+((y-275)/32)as usize);return;}
    if r(40,447,111,36){self.import(hwnd,false,false);return;}if r(156,447,112,36){self.import(hwnd,true,false);return;}if r(40,488,228,28){let name=self.pack().name.clone();self.refresh_catalog(&name);self.status="КАТАЛОГ ОБНОВЛЁН".into();return;}
    for(i,t)in STYLES.iter().enumerate(){if r(40+(i%2)as i32*115,558+(i/2)as i32*35,109,31){self.draft.shape=t.to_string();self.draft.overrides.clear();return;}}
    for i in 0..6{if r(40+i as i32*37,660,31,31){self.color(COLORS[i]);return;}}
@@ -242,7 +290,7 @@ impl Studio{
    if r(24,766,260,49){if let Err(e)=self.reset(true){self.error(hwnd,e);}return;}if r(752,770,109,41){PostMessageW(hwnd,WM_APP+11,0,0);return;}if r(872,766,214,49){self.status="ПРИМЕНЕНИЕ…".into();if let Err(e)=self.apply(){self.error(hwnd,e);}return;}
  }}
 
- fn update_label(&self)->String{match &self.update_state{UpdateState::Idle=>"↻  Проверить обновления".into(),UpdateState::Checking=>"Проверяю GitHub…".into(),UpdateState::Current=>"✓  Последняя версия".into(),UpdateState::Available(r)=>format!("↑  Установить {}",r.version),UpdateState::Downloading=>"Скачиваю обновление…".into(),UpdateState::Error=>"↻  Повторить проверку".into()}}
+ fn update_label(&self)->String{match &self.update_state{UpdateState::Idle=>"↻  Проверить обновления".into(),UpdateState::Checking=>"Проверяю GitHub…".into(),UpdateState::Current(_)=>"✓  Последняя версия".into(),UpdateState::Available(r)=>format!("↑  Установить {}",r.version),UpdateState::Downloading=>"Скачиваю обновление…".into(),UpdateState::Error=>"↻  Повторить проверку".into()}}
  unsafe fn update_click(&mut self,hwnd:HWND){unsafe{
     if matches!(self.update_state,UpdateState::Checking|UpdateState::Downloading){return;}
     let(tx,rx)=std::sync::mpsc::channel();self.update_rx=Some(rx);
@@ -251,10 +299,10 @@ impl Studio{
     InvalidateRect(hwnd,null(),0);
  }}
  unsafe fn poll_update(&mut self,hwnd:HWND){unsafe{
-    let message=self.update_rx.as_ref().and_then(|r|r.try_recv().ok());let Some(message)=message else{return;};self.update_rx=None;
+    if let UpdateState::Current(since)=self.update_state{if update_notice_expired(since.elapsed()){self.update_state=UpdateState::Idle;if self.status=="СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ"{self.status="ГОТОВ К НАСТРОЙКЕ".into();}InvalidateRect(hwnd,null(),0);}}let message=self.update_rx.as_ref().and_then(|r|r.try_recv().ok());let Some(message)=message else{return;};self.update_rx=None;
     match message{
         UpdateMsg::Checked(Ok(Some(r)))=>{self.status=format!("ДОСТУПНА ВЕРСИЯ {}",r.version);self.update_state=UpdateState::Available(r);}
-        UpdateMsg::Checked(Ok(None))=>{self.status="СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ".into();self.update_state=UpdateState::Current;}
+        UpdateMsg::Checked(Ok(None))=>{self.status="СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ".into();self.update_state=UpdateState::Current(Instant::now());}
         UpdateMsg::Checked(Err(e))|UpdateMsg::Prepared(Err(e))=>{self.status="ОБНОВЛЕНИЕ НЕ УДАЛОСЬ".into();self.update_state=UpdateState::Error;MessageBoxW(hwnd,wide(&e).as_ptr(),wide("CursorFlux — обновление").as_ptr(),MB_OK|MB_ICONWARNING);}
         UpdateMsg::Prepared(Ok(path))=>match crate::updater::launch_installer(&path){Ok(())=>{self.status="ПЕРЕЗАПУСК ДЛЯ ОБНОВЛЕНИЯ".into();self.force_restore=true;PostMessageW(hwnd,WM_APP+11,0,0);},Err(e)=>{self.update_state=UpdateState::Error;self.error(hwnd,e);}},
     }let _=std::fs::write(model::app_dir().join("update-status.txt"),format!("{} | {:?}",self.status,self.update_state));InvalidateRect(hwnd,null(),0);
@@ -283,19 +331,19 @@ unsafe fn pick_folder(hwnd:HWND)->Option<PathBuf>{unsafe{
 thread_local!{static STATE:RefCell<Option<Studio>>=const{RefCell::new(None)};}
 fn point(lp:LPARAM)->(i32,i32){(lp as u16 as i16 as i32,((lp>>16)as u16)as i16 as i32)}
 unsafe extern "system" fn wnd(hwnd:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT{unsafe{
- if msg==WM_NCHITTEST{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);if pt.y>=0&&pt.y<62&&pt.x<570{return HTCAPTION as LRESULT;}return HTCLIENT as LRESULT;}
+ if msg==WM_NCHITTEST{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);let pct=STATE.with(|s|s.try_borrow().ok().and_then(|b|b.as_ref().map(|s|s.scale))).unwrap_or(100);if pt.y>=0&&pt.y<scaled(62,pct)&&pt.x<scaled(570,pct){return HTCAPTION as LRESULT;}return HTCLIENT as LRESULT;}
  if msg==WM_ERASEBKGND{return 1;}
  let handled=STATE.with(|state|{
   let Ok(mut cell)=state.try_borrow_mut()else{return None;};let Some(s)=cell.as_mut()else{return None;};
   match msg{
     WM_PAINT=>{s.render(hwnd);Some(0)},
-    WM_TIMER=>{s.poll_update(hwnd);if !s.settings_page&&!s.dragging&&IsWindowVisible(hwnd)!=0&&IsIconic(hwnd)==0{InvalidateRect(hwnd,&PREVIEW.rect(),0);}Some(0)},
-    WM_ENTERSIZEMOVE=>{s.dragging=true;Some(0)},WM_EXITSIZEMOVE=>{s.dragging=false;InvalidateRect(hwnd,null(),0);Some(0)},
-    WM_LBUTTONDOWN=>{let (x,y)=point(lp);s.click(hwnd,x,y);InvalidateRect(hwnd,null(),0);Some(0)},
-    WM_LBUTTONDBLCLK=>{let (x,y)=point(lp);if s.select_card(x,y){s.cycle();InvalidateRect(hwnd,null(),0);}Some(0)},
-    WM_LBUTTONUP=>{if s.slider.take().is_some(){ReleaseCapture();}Some(0)},
-    WM_MOUSEMOVE=>{let (x,y)=point(lp);if let Some(i)=s.slider{s.slide(i,x);InvalidateRect(hwnd,null(),0);}else{let old=s.hover;s.hover=(x,y);if hover_id(old.0,old.1)!=hover_id(x,y){InvalidateRect(hwnd,null(),0);}}Some(0)},
-    WM_MOUSEWHEEL=>{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);if R(40,275,228,163).hit(pt.x,pt.y){let delta=((wp>>16)as u16)as i16;let max=s.packs.len().saturating_sub(7);s.scroll=if delta>0{s.scroll.saturating_sub(2)}else{(s.scroll+2).min(max)};InvalidateRect(hwnd,null(),0);}Some(0)},
+    WM_TIMER=>{s.poll_update(hwnd);if !s.settings_page&&!s.dragging&&IsWindowVisible(hwnd)!=0&&IsIconic(hwnd)==0{InvalidateRect(hwnd,&pixel_rect(PREVIEW,s.scale),0);}Some(0)},
+    WM_ENTERSIZEMOVE=>{s.dragging=true;Some(0)},WM_EXITSIZEMOVE=>{s.dragging=false;PostMessageW(hwnd,WM_APP+13,0,0);InvalidateRect(hwnd,null(),0);Some(0)},WM_DPICHANGED=>{PostMessageW(hwnd,WM_APP+13,0,0);Some(0)},WM_DISPLAYCHANGE=>{PostMessageW(hwnd,WM_APP+13,0,0);Some(0)},WM_WINDOWPOSCHANGED=>{if !s.dragging{let pos=&*(lp as *const WINDOWPOS);if pos.flags&(SWP_NOMOVE|SWP_NOSIZE)!=(SWP_NOMOVE|SWP_NOSIZE){PostMessageW(hwnd,WM_APP+13,0,0);}}None},
+    WM_LBUTTONDOWN=>{let (x,y)=point(lp);s.click(hwnd,logical(x,s.scale),logical(y,s.scale));InvalidateRect(hwnd,null(),0);Some(0)},
+    WM_LBUTTONDBLCLK=>{let (x,y)=point(lp);if s.select_card(logical(x,s.scale),logical(y,s.scale)){s.cycle();InvalidateRect(hwnd,null(),0);}Some(0)},
+    WM_LBUTTONUP=>{if s.slider.take().is_some()|s.scroll_grab.take().is_some(){ReleaseCapture();InvalidateRect(hwnd,null(),0);}Some(0)},
+    WM_CAPTURECHANGED|WM_CANCELMODE=>{s.slider=None;s.scroll_grab=None;Some(0)},WM_MOUSEMOVE=>{let (px,py)=point(lp);let(x,y)=(logical(px,s.scale),logical(py,s.scale));if let Some(grab)=s.scroll_grab{let offset=offset_for_thumb(s.packs.len(),y,grab);if offset!=s.scroll{s.scroll=offset;InvalidateRect(hwnd,null(),0);}}else if let Some(i)=s.slider{s.slide(i,x);InvalidateRect(hwnd,null(),0);}else{let old=s.hover;s.hover=(x,y);if hover_id(old.0,old.1)!=hover_id(x,y)||SCROLL_TRACK.hit(old.0,old.1)!=SCROLL_TRACK.hit(x,y){InvalidateRect(hwnd,null(),0);}}Some(0)},
+    WM_MOUSEWHEEL=>{let (x,y)=point(lp);let mut pt=POINT{x,y};ScreenToClient(hwnd,&mut pt);if !s.settings_page&&R(40,275,228,163).hit(logical(pt.x,s.scale),logical(pt.y,s.scale)){let delta=((wp>>16)as u16)as i16;let max=s.packs.len().saturating_sub(7);s.scroll=if delta>0{s.scroll.saturating_sub(2)}else{(s.scroll+2).min(max)};InvalidateRect(hwnd,null(),0);}Some(0)},
     WM_CHAR=>{if s.hex_edit{let c=char::from_u32(wp as u32).unwrap_or('\0');if c=='\u{8}'{if s.hex.len()>1{s.hex.pop();}}else if c=='\r'||c=='\n'{s.accept_hex();}else if c.is_ascii_hexdigit()&&s.hex.len()<7{s.hex.push(c.to_ascii_uppercase());}InvalidateRect(hwnd,null(),0);}Some(0)},
     WM_CLOSE=>{ShowWindow(hwnd,SW_HIDE);Some(0)},
     TRAY_MSG=>{let event=lp as u32;if event==WM_LBUTTONDBLCLK||event==WM_LBUTTONUP{ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);}else if event==WM_RBUTTONUP{
@@ -303,6 +351,7 @@ unsafe extern "system" fn wnd(hwnd:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT{un
     }Some(0)},
     WM_DESTROY=>{KillTimer(hwnd,TIMER_PREVIEW);Shell_NotifyIconW(NIM_DELETE,&s.tray);s.finish_exit();PostQuitMessage(0);Some(0)},
     _ if msg==WM_APP+11=>{KillTimer(hwnd,TIMER_PREVIEW);Shell_NotifyIconW(NIM_DELETE,&s.tray);s.finish_exit();DestroyWindow(hwnd);PostQuitMessage(0);Some(0)},
+    _ if msg==WM_APP+13=>{let(pct,work)=monitor_layout(hwnd,s.settings.ui_scale);let mut client:RECT=zeroed();GetClientRect(hwnd,&mut client);if pct!=s.scale||client.right!=scaled(W,pct)||client.bottom!=scaled(H,pct){s.scale=pct;s.memory=None;set_scale_window(hwnd,pct,work);}Some(0)},
     _ if msg==WM_APP+12=>{ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);Some(0)},
     _=>None,
   }
@@ -316,25 +365,61 @@ pub fn run(background:bool)->Res<()>{
   let existing=FindWindowW(name.as_ptr(),null());
   if !existing.is_null(){PostMessageW(existing,WM_APP+12,0,0);CoUninitialize();return Ok(());}
   let mut wc:WNDCLASSW=zeroed();wc.style=CS_DBLCLKS|CS_DROPSHADOW;wc.lpfnWndProc=Some(wnd);wc.hInstance=instance;wc.lpszClassName=name.as_ptr();wc.hCursor=LoadCursorW(null_mut(),IDC_ARROW);wc.hIcon=LoadImageW(null_mut(),pathwide(&model::app_dir().join("CursorFlux.ico")).as_ptr(),IMAGE_ICON,32,32,LR_LOADFROMFILE)as HICON;if wc.hIcon.is_null(){wc.hIcon=LoadIconW(null_mut(),IDI_APPLICATION);}RegisterClassW(&wc);
-  let settings=Settings::load();let desired=settings.enabled;
-  STATE.with(|slot|*slot.borrow_mut()=Some(Studio::new(settings,false)));
-  let x=(GetSystemMetrics(SM_CXSCREEN)-W)/2;let y=(GetSystemMetrics(SM_CYSCREEN)-H)/2;
-  let hwnd=CreateWindowExW(WS_EX_APPWINDOW,name.as_ptr(),wide("CursorFlux — Rust Studio").as_ptr(),WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX,x,y,W,H,null_mut(),null_mut(),instance,null());
+  let settings=Settings::load();let desired=settings.enabled;let(pct,work)=monitor_layout(null_mut(),settings.ui_scale);let(w,h)=(scaled(W,pct),scaled(H,pct));
+  STATE.with(|slot|{let mut ui=Studio::new(settings,false);ui.scale=pct;*slot.borrow_mut()=Some(ui);});
+  let x=work.left+(work.right-work.left-w)/2;let y=work.top+(work.bottom-work.top-h)/2;
+  let hwnd=CreateWindowExW(WS_EX_APPWINDOW,name.as_ptr(),wide("CursorFlux").as_ptr(),WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX,x,y,w,h,null_mut(),null_mut(),instance,null());
   if hwnd.is_null(){return Err(io::Error::last_os_error().into());}
-  let round=CreateRoundRectRgn(0,0,W+1,H+1,19,19);if SetWindowRgn(hwnd,round,1)==0{DeleteObject(round);}
+  let rad=scaled(19,pct);let round=CreateRoundRectRgn(0,0,w+1,h+1,rad,rad);if SetWindowRgn(hwnd,round,1)==0{DeleteObject(round);}
   let dv=2i32;DwmSetWindowAttribute(hwnd,33,(&dv as *const i32).cast(),4);
-  STATE.with(|v|{let mut b=v.borrow_mut();let s=b.as_mut().unwrap();let mut icon:NOTIFYICONDATAW=zeroed();icon.cbSize=size_of::<NOTIFYICONDATAW>()as u32;icon.hWnd=hwnd;icon.uID=1;icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;icon.uCallbackMessage=TRAY_MSG;icon.hIcon=wc.hIcon;let tip=wide("CursorFlux Rust · Настройки");icon.szTip[..tip.len()].copy_from_slice(&tip);Shell_NotifyIconW(NIM_ADD,&icon);s.tray=icon;if desired{if let Err(e)=s.apply(){s.error(hwnd,e);}}});
+  STATE.with(|v|{let mut b=v.borrow_mut();let s=b.as_mut().unwrap();let mut icon:NOTIFYICONDATAW=zeroed();icon.cbSize=size_of::<NOTIFYICONDATAW>()as u32;icon.hWnd=hwnd;icon.uID=1;icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;icon.uCallbackMessage=TRAY_MSG;icon.hIcon=wc.hIcon;let tip=wide("CursorFlux · Настройки");icon.szTip[..tip.len()].copy_from_slice(&tip);Shell_NotifyIconW(NIM_ADD,&icon);s.tray=icon;if desired{if let Err(e)=s.apply(){s.error(hwnd,e);}}});
   SetTimer(hwnd,TIMER_PREVIEW,33,None);if !background{ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);}
   let mut msg:MSG=zeroed();while GetMessageW(&mut msg,null_mut(),0,0)>0{TranslateMessage(&msg);DispatchMessageW(&msg);}
   STATE.with(|slot|{if let Some(mut s)=slot.borrow_mut().take(){s.finish_exit();}});CoUninitialize();Ok(())
  }
 }
+// Exercise the real window procedure on a hidden test window: no tray, applied scheme or mouse movement.
+pub fn test_monitor_and_scroll()->Res<String>{
+ std::thread::spawn(||->Res<String>{unsafe{
+  unsafe extern "system" fn collect(mon:HMONITOR,_:HDC,_:*mut RECT,lp:LPARAM)->BOOL{unsafe{let mut info:MONITORINFO=zeroed();info.cbSize=size_of::<MONITORINFO>()as u32;if GetMonitorInfoW(mon,&mut info)!=0{(&mut *(lp as *mut Vec<MONITORINFO>)).push(info);}1}}
+  let mut monitors:Vec<MONITORINFO>=Vec::new();EnumDisplayMonitors(null_mut(),null(),Some(collect),(&mut monitors as *mut Vec<MONITORINFO>)as LPARAM);
+  let name=wide("CursorFluxHiddenMonitorTest");let instance=GetModuleHandleW(null());let mut wc:WNDCLASSW=zeroed();wc.lpfnWndProc=Some(wnd);wc.hInstance=instance;wc.lpszClassName=name.as_ptr();RegisterClassW(&wc);
+  let mut settings=Settings::default();settings.keep_default=true;settings.enabled=false;
+  STATE.with(|slot|*slot.borrow_mut()=Some(Studio::new(settings,false)));
+  let hwnd=CreateWindowExW(WS_EX_TOOLWINDOW,name.as_ptr(),wide("CursorFlux test").as_ptr(),WS_POPUP,0,0,W,H,null_mut(),null_mut(),instance,null());
+  if hwnd.is_null(){return Err("Hidden test window failed".into());}
+  let coord=|x:i32,y:i32|((x as u16 as usize)|((y as u16 as usize)<<16))as LPARAM;
+  let outcome=(||->Res<String>{
+   let mut report=Vec::new();
+   for m in monitors{
+    let work=m.rcWork;
+    SetWindowPos(hwnd,null_mut(),work.left+25,work.top+25,740,560,SWP_NOZORDER|SWP_NOACTIVATE);
+    SendMessageW(hwnd,WM_APP+13,0,0);
+    let mut rc:RECT=zeroed();GetClientRect(hwnd,&mut rc);
+    let (pct,pack_count)=STATE.with(|s|{let s=s.borrow();let s=s.as_ref().unwrap();(s.scale,s.packs.len())});
+    let (expected,_)=monitor_layout(hwnd,0);if pct!=expected||rc.right!=scaled(W,pct)||rc.bottom!=scaled(H,pct){return Err("Monitor resize and rendering mismatch".into());}
+    if pack_count>7{
+     STATE.with(|s|s.borrow_mut().as_mut().unwrap().scroll=0);
+     let(top,h)=scroll_thumb(pack_count,0);let x=scaled(261,pct);let y=scaled(top+h/2,pct);
+     SendMessageW(hwnd,WM_LBUTTONDOWN,1,coord(x,y));SendMessageW(hwnd,WM_MOUSEMOVE,1,coord(x,scaled(465,pct)));SendMessageW(hwnd,WM_LBUTTONUP,0,coord(x,scaled(465,pct)));
+     let ok=STATE.with(|s|{let s=s.borrow();let s=s.as_ref().unwrap();s.scroll==pack_count-7&&s.scroll_grab.is_none()});if !ok{return Err("Scrollbar drag did not reach end".into());}
+     let(bottom,h)=scroll_thumb(pack_count,pack_count-7);SendMessageW(hwnd,WM_LBUTTONDOWN,1,coord(x,scaled(bottom+h/2,pct)));SendMessageW(hwnd,WM_MOUSEMOVE,1,coord(x,scaled(250,pct)));SendMessageW(hwnd,WM_LBUTTONUP,0,coord(x,scaled(250,pct)));
+     if !STATE.with(|s|s.borrow().as_ref().unwrap().scroll==0){return Err("Scrollbar drag did not return to top".into());}
+    }
+    report.push(format!("{}x{} @ {}% => {}x{}; scrollbar drag PASS",m.rcMonitor.right-m.rcMonitor.left,m.rcMonitor.bottom-m.rcMonitor.top,pct,rc.right,rc.bottom));
+   }
+   if report.is_empty(){return Err("No monitors enumerated".into());}
+   Ok(report.join("; "))
+  })();
+  DestroyWindow(hwnd);STATE.with(|s|{s.borrow_mut().take();});UnregisterClassW(name.as_ptr(),instance);outcome
+ }}).join().map_err(|_|"Hidden monitor test panicked")?
+}
 pub fn quit(){unsafe{let h=FindWindowW(wide("CursorFluxNativeStudio").as_ptr(),null());if !h.is_null(){PostMessageW(h,WM_APP+11,0,0);}}}
 pub fn preview_file(path:&std::path::Path)->Res<()>{
- unsafe{let screen=GetDC(null_mut());let buffer=BackBuffer::new(screen);ReleaseDC(null_mut(),screen);let mut ui=Studio::new(Settings::default(),false);let mode=std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();if mode=="system"{ui.select_pack(2);ui.role=2;}else if mode=="settings"{ui.settings_page=true;}let c=Canvas{dc:buffer.dc};ui.draw_all(&c);
-  let mut info:BITMAPINFO=zeroed();info.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;info.bmiHeader.biWidth=W;info.bmiHeader.biHeight=H;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
-  let mut pix=vec![0u8;(W*H*4)as usize];let screen=GetDC(null_mut());SelectObject(buffer.dc,buffer.old);let rows=GetDIBits(screen,buffer.bmp,0,H as u32,pix.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS);SelectObject(buffer.dc,buffer.bmp);ReleaseDC(null_mut(),screen);if rows==0{return Err("Preview image read failed".into());}
-  let mut bmp=Vec::with_capacity(54+pix.len());bmp.extend(b"BM");bmp.extend(((54+pix.len())as u32).to_le_bytes());bmp.extend([0u8;4]);bmp.extend(54u32.to_le_bytes());for x in [40u32,W as u32,H as u32]{bmp.extend(x.to_le_bytes());}bmp.extend(1u16.to_le_bytes());bmp.extend(32u16.to_le_bytes());for x in [0u32,(W*H*4)as u32,0,0,0,0]{bmp.extend(x.to_le_bytes());}bmp.extend(pix);std::fs::write(path,bmp)?;drop(ui);Ok(())
+ unsafe{let pct=std::env::var("CURSORFLUX_PREVIEW_SCALE").ok().and_then(|v|v.parse::<u32>().ok()).filter(|v|(100..=200).contains(v)).unwrap_or(100);let(w,h)=(scaled(W,pct),scaled(H,pct));let screen=GetDC(null_mut());let buffer=BackBuffer::new(screen,pct);ReleaseDC(null_mut(),screen);let mut ui=Studio::new(Settings::default(),false);ui.scale=pct;let mode=std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();if mode=="system"{ui.select_pack(2);ui.role=2;}else if mode=="settings"{ui.settings_page=true;}let c=Canvas{dc:buffer.dc,scale:pct};let saved=SaveDC(c.dc);map_canvas(c.dc,pct);ui.draw_all(&c);RestoreDC(c.dc,saved);
+  let mut info:BITMAPINFO=zeroed();info.bmiHeader.biSize=size_of::<BITMAPINFOHEADER>()as u32;info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=h;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+  let mut pix=vec![0u8;(w*h*4)as usize];let screen=GetDC(null_mut());SelectObject(buffer.dc,buffer.old);let rows=GetDIBits(screen,buffer.bmp,0,h as u32,pix.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS);SelectObject(buffer.dc,buffer.bmp);ReleaseDC(null_mut(),screen);if rows==0{return Err("Preview image read failed".into());}
+  let mut bmp=Vec::with_capacity(54+pix.len());bmp.extend(b"BM");bmp.extend(((54+pix.len())as u32).to_le_bytes());bmp.extend([0u8;4]);bmp.extend(54u32.to_le_bytes());for x in [40u32,w as u32,h as u32]{bmp.extend(x.to_le_bytes());}bmp.extend(1u16.to_le_bytes());bmp.extend(32u16.to_le_bytes());for x in [0u32,(w*h*4)as u32,0,0,0,0]{bmp.extend(x.to_le_bytes());}bmp.extend(pix);std::fs::write(path,bmp)?;drop(ui);Ok(())
  }
 }
 

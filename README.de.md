@@ -10,12 +10,13 @@ Ein schlankes Cursor-Studio für Windows 10/11 x64. Passe alle Systemmauszeiger 
 2. Lade die Windows-x64-ZIP-Datei unter **Assets** herunter, nicht das Quellcodearchiv.
 3. Entpacke sie in einen eigenen Ordner und starte `CursorFluxRust.exe`.
 
-[Version 4.2.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip.sha256)
+[Version 4.3.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
-Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich. Die Programmoberfläche von 4.2.0 ist derzeit auf Russisch.
+Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich. Die Programmoberfläche von 4.3.0 ist derzeit auf Russisch.
 
 ## Funktionen
 
+- Automatische Skalierung pro Monitor (4K/2K oder 100–200 %), ziehbare Scrollleiste und fünfsekündige Update-Meldung.
 - **ION:** minimalistischer Zeiger mit weich ausblendender Spur ohne Leuchteffekt.
 - **ORBIT:** reaktionsschneller Ring mit einstellbarer Trägheit, begrenztem Abstand und Klickpuls.
 - Alle 17 Windows-Cursorrollen, animierte Ladeanzeige und Vorschau auf hellem und dunklem Hintergrund.

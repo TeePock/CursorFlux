@@ -9,7 +9,7 @@ fn tests()->Res<String>{
  let root=model::app_dir().join("TestCursors");let mut s=Settings::default();let p=Pack{name:"ION".into(),kind:"test".into(),paths:Default::default()};art::generate(&s,&p,&root.join("ION"))?;s.scheme="ORBIT".into();art::generate(&s,&p,&root.join("ORBIT"))?;
  let e=overlay::Engine::start(overlay::Config::from(&s,true),true);let start=Instant::now();thread::sleep(Duration::from_millis(750));let ticks=e.stats.ticks.load(Ordering::Relaxed);let frames=e.stats.frames.load(Ordering::Relaxed);let errors=e.stats.errors.load(Ordering::Relaxed);let max=e.stats.max_gap_us.load(Ordering::Relaxed);drop(e);
  if ticks<45||frames<30||errors>0{return Err(format!("Overlay: {ticks} ticks {frames} frames {errors} errors").into());}
- studio::preview_file(&model::app_dir().join("studio-preview.bmp"))?;
+ studio::preview_file(&model::app_dir().join("studio-preview.bmp"))?;let report=studio::test_monitor_and_scroll()?;fs::write(model::app_dir().join("monitor-scroll-test.txt"),report)?;
  Ok(format!("PASS: 34/34 cursor files validated; UI thread blocked {:.0}ms, independent overlay {ticks} ticks {frames} frames, max interval {:.2}ms, errors {errors}; {} catalog entries; UI rendered.",start.elapsed().as_secs_f64()*1000.,max as f64/1000.,model::catalog().len()))
 }
 fn live_test()->Res<String>{

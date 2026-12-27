@@ -10,12 +10,13 @@ Un estudio de cursores ligero y nativo para Windows 10/11 x64. Personaliza todos
 2. Descarga el ZIP para Windows x64 en **Assets**, no el archivo de código fuente.
 3. Extrae el ZIP en una carpeta propia y ejecuta `CursorFluxRust.exe`.
 
-[Descargar 4.2.0](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip.sha256)
+[Descargar 4.3.0](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
-No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal. La interfaz de la versión 4.2.0 está en ruso actualmente.
+No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal. La interfaz de la versión 4.3.0 está en ruso actualmente.
 
 ## Funciones
 
+- Escalado por monitor 4K/2K (automático o 100–200 %), barra de desplazamiento arrastrable y aviso de actualización de cinco segundos.
 - **ION:** puntero minimalista con un rastro suave que se desvanece, sin brillo.
 - **ORBIT:** anillo inercial de respuesta ajustable, distancia limitada y pulso al hacer clic.
 - Los 17 estados de cursor de Windows, carga animada y vistas previas sobre fondos claros y oscuros.

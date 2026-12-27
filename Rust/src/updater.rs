@@ -18,7 +18,7 @@ fn git(dir:&Path,args:&[&str])->Res<Vec<u8>>{
  let executable=if git.is_file(){git}else{PathBuf::from("git.exe")};
  let result=Command::new(executable).current_dir(dir).args(["-c","http.lowSpeedLimit=100","-c","http.lowSpeedTime=15"]).args(args).env("GIT_TERMINAL_PROMPT","0").env("GCM_INTERACTIVE","Never").creation_flags(0x08000000).output()
    .map_err(|e|format!("Git недоступен: {e}"))?;
- if !result.status.success(){let message=String::from_utf8_lossy(&result.stderr);let m=if message.contains("Authentication")||message.contains("could not read Username")||message.contains("Repository not found"){"Нет доступа к приватному GitHub. Проверь вход в Git Credential Manager."}else{"Не удалось соединиться с репозиторием. Проверь интернет/Git."};return Err(m.into());}
+ if !result.status.success(){let message=String::from_utf8_lossy(&result.stderr);let m=if message.contains("Authentication")||message.contains("could not read Username")||message.contains("Repository not found"){"Нет доступа к GitHub. Проверь интернет и доступность CursorFlux."}else{"Не удалось соединиться с репозиторием. Проверь интернет/Git."};return Err(m.into());}
  Ok(result.stdout)
 }
 pub fn check(current:&str)->Res<Option<Release>>{

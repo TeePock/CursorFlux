@@ -10,12 +10,13 @@
 2. Скачайте ZIP для Windows x64 из **Assets**, а не архив исходников.
 3. Распакуйте в отдельную папку, запустите `CursorFluxRust.exe`.
 
-[Скачать 4.2.0](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.2.0/CursorFlux-4.2.0-rust-win-x64.zip.sha256)
+[Скачать 4.3.0](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.3.0/CursorFlux-4.3.0-rust-win-x64.zip.sha256)
 
 При обычном запуске установка Rust, Cargo, .NET и права администратора не нужны.
 
 ## Возможности
 
+- Автомасштаб под каждый монитор 4K/2K (или 100–200%), перетаскиваемая полоса библиотеки и пятисекундное уведомление об обновлениях.
 - **ION** — минималистичная стрелка с плавным затухающим следом без свечения.
 - **ORBIT** — быстрое инерционное кольцо с ограниченным отставанием, регулируемым откликом и пульсом по клику.
 - Все 17 системных состояний, анимация загрузки, живые превью на светлом и тёмном фоне.
