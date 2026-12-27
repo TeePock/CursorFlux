@@ -71,6 +71,7 @@ pub struct Stats {
     pub frames: AtomicU64,
     pub errors: AtomicU64,
     pub max_gap_us: AtomicU64,
+    pub intervals: std::sync::Mutex<Vec<u64>>,
 }
 pub struct Engine {
     cfg: Arc<RwLock<Config>>,
@@ -356,8 +357,7 @@ struct Trail {
     temp: Vec<Knot>,
 }
 impl Trail {
-    fn render(&mut self, s: &mut Surface, x: i32, y: i32, now: f64, c: Config) -> bool {
-        let side = s.side;
+    fn sample(&mut self, side: i32, x: i32, y: i32, now: f64, c: Config) -> bool {
         let px = x as f32;
         let py = y as f32;
         if let Some(p) = self.points.last() {
@@ -390,6 +390,13 @@ impl Trail {
             });
             return false;
         }
+        true
+    }
+    fn render(&mut self, s: &mut Surface, x: i32, y: i32, now: f64, c: Config) -> bool {
+        if !self.sample(s.side, x, y, now, c) {
+            return false;
+        }
+        let (px, py, side) = (x as f32, y as f32, s.side);
         self.smooth.clear();
         self.smooth.extend_from_slice(&self.points);
         for _ in 0..c.smooth.min(4) {
@@ -421,6 +428,68 @@ impl Trail {
         }
         true
     }
+}
+/// Replay input at the overlay's 8 ms cadence. GDI resources stay on the UI thread.
+pub unsafe fn preview(dc: HDC, t: f32, pos: impl Fn(f32) -> (f32, f32), config: Config) {
+    use std::cell::RefCell;
+    thread_local! {static SURFACE:RefCell<Option<Surface>>=const{RefCell::new(None)};}
+    SURFACE.with(|slot| unsafe {
+        let mut slot = slot.borrow_mut();
+        let size = if config.orbit { 128 } else { 512 };
+        if slot.as_ref().is_none_or(|s| s.side != size) {
+            *slot = Surface::new(size).ok();
+        }
+        let Some(surface) = slot.as_mut() else { return };
+        let (x, y) = pos(t);
+        let (left, top) = (x as i32 - size / 2, y as i32 - size / 2);
+        if config.orbit {
+            let mut orbit = Orbit::default();
+            for i in (0..48).rev() {
+                let n = t - i as f32 * 0.008;
+                let (px, py) = pos(n);
+                let frame = orbit.step(
+                    px,
+                    py,
+                    8.,
+                    n as f64 * 1000.,
+                    (n.rem_euclid(2.1) < 0.04) as u8,
+                    config,
+                );
+                if i == 0 {
+                    ring(surface, left, top, frame, config);
+                }
+            }
+        } else {
+            let mut trail = Trail::default();
+            for i in (1..=(config.life / 8.).ceil() as u32 + 1).rev() {
+                let n = t - i as f32 * 0.008;
+                let (px, py) = pos(n);
+                trail.sample(size, px as i32, py as i32, n as f64 * 1000., config);
+            }
+            if !trail.render(surface, x as i32, y as i32, t as f64 * 1000., config) {
+                return;
+            }
+        }
+        AlphaBlend(
+            dc,
+            left,
+            top,
+            size,
+            size,
+            surface.dc,
+            0,
+            0,
+            size,
+            size,
+            BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            },
+        );
+        GdiFlush();
+    })
 }
 unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
@@ -538,6 +607,12 @@ fn run(
             let delta = last.elapsed();
             last = Instant::now();
             stats.ticks.fetch_add(1, Ordering::Relaxed);
+            if synthetic {
+                let mut samples = stats.intervals.lock().unwrap();
+                if samples.len() < 100_000 {
+                    samples.push(delta.as_micros() as u64);
+                }
+            }
             stats
                 .max_gap_us
                 .fetch_max(delta.as_micros() as u64, Ordering::Relaxed);

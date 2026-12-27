@@ -89,6 +89,52 @@ fn live_test() -> Res<String> {
         "PASS: ION {a}/13, rollback to ION, ORBIT {b}/13, all 17 previous registry roles restored byte-for-byte."
     ))
 }
+fn benchmark() -> Res<()> {
+    use windows_sys::Win32::System::Threading::{GR_GDIOBJECTS, GetGuiResources};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    fn usage() -> (u64, u32) {
+        unsafe {
+            let process = GetCurrentProcess();
+            let [mut start, mut end, mut kernel, mut user] = std::mem::zeroed();
+            GetProcessTimes(process, &mut start, &mut end, &mut kernel, &mut user);
+            let ticks = |t: windows_sys::Win32::Foundation::FILETIME| {
+                (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+            };
+            (
+                ticks(kernel) + ticks(user),
+                GetGuiResources(process, GR_GDIOBJECTS),
+            )
+        }
+    }
+    let mut report = String::new();
+    for mode in ["ION", "ORBIT", "OFF"] {
+        let settings = Settings {
+            scheme: mode.into(),
+            trail_enabled: mode != "OFF",
+            ..Settings::default()
+        };
+        let e = overlay::Engine::start(overlay::Config::from(&settings, true), true);
+        thread::sleep(Duration::from_secs(1));
+        e.stats.intervals.lock().unwrap().clear();
+        let start = Instant::now();
+        let (cpu, gdi) = usage();
+        let count = e.stats.frames.load(Ordering::Relaxed);
+        thread::sleep(Duration::from_secs(60));
+        let (after, handles) = usage();
+        let load = (after - cpu) as f64 / 100000. / start.elapsed().as_secs_f64();
+        let mut samples = e.stats.intervals.lock().unwrap().clone();
+        samples.sort_unstable();
+        let percentile = |p: usize| {
+            samples
+                .get(samples.len() * p / 100)
+                .copied()
+                .unwrap_or_default()
+        };
+        report.push_str(&format!("{mode} 60s frames={} errors={} ticks={} p95_us={} p99_us={} cpu_one_core={load:.2}% GDI={gdi}->{handles}\n",e.stats.frames.load(Ordering::Relaxed)-count,e.stats.errors.load(Ordering::Relaxed),samples.len(),percentile(95),percentile(99)));
+        fs::write(model::app_dir().join("benchmark.txt"), &report)?;
+    }
+    Ok(())
+}
 fn main() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -97,7 +143,8 @@ fn main() {
     if !matches!(
         args.get(1).map(String::as_str),
         Some(
-            "--quit"
+            "--benchmark"
+                | "--quit"
                 | "--self-test"
                 | "--install-update"
                 | "--test-update-download"
@@ -161,6 +208,8 @@ fn main() {
         )
         .unwrap_or(());
         r.map(|_| ())
+    } else if args.get(1).is_some_and(|s| s == "--benchmark") {
+        benchmark()
     } else if args.iter().any(|a| a == "--self-test") {
         let r = tests();
         let s = match &r {

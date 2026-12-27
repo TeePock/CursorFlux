@@ -253,13 +253,14 @@ mod studio_tests {
         assert_eq!(scale_for(0, 96, 3840, 2120, 3840), 150);
         assert_eq!(scale_for(0, 144, 3840, 2120, 3840), 150);
         assert_eq!(scale_for(0, 96, 1920, 1040, 1920), 100);
+        assert_eq!(scale_for(0, 96, 1366, 728, 1366), 83);
         assert_eq!(scale_for(0, 96, 2560, 1400, 2560), 125);
         assert_eq!(scale_for(0, 120, 2560, 1400, 2560), 125);
         assert!(scale_for(200, 1920, 1920, 1040, 1920) <= 120);
     }
     #[test]
     fn scaled_coordinates() {
-        for pct in [100, 125, 150, 175, 200] {
+        for pct in [83, 100, 125, 150, 175, 200] {
             assert!((logical(scaled(263, pct), pct) - 263).abs() <= 1);
             assert!((logical(scaled(503, pct), pct) - 503).abs() <= 1);
         }
@@ -372,8 +373,14 @@ impl Canvas {
             let data = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (w * h) as usize);
             data.fill(0);
             let name = wide("Segoe UI");
+            let compact = self.scale < 100;
+            let height = scaled(size + if size <= 13 { 1 } else { 0 }, self.scale);
             let font = CreateFontW(
-                -scaled(size + if size <= 13 { 1 } else { 0 }, self.scale) * 2,
+                -if compact {
+                    height.max(11).min(ph)
+                } else {
+                    height
+                } * 2,
                 0,
                 0,
                 0,
@@ -484,19 +491,51 @@ impl Canvas {
     }
     unsafe fn glyph(&self, r: R, s: &Settings, pack: &Pack, key: &str, phase: f32, _bg: u32) {
         unsafe {
-            if let Some(path) = pack.paths.get(key).filter(|p| p.is_file()) {
-                let h = LoadCursorFromFileW(pathwide(path).as_ptr());
-                if !h.is_null() {
-                    let step = anim_step(path, phase);
-                    let ok =
-                        DrawIconEx(self.dc, r.0, r.1, h, r.2, r.3, step, null_mut(), DI_NORMAL);
-                    let ok = ok != 0
-                        || DrawIconEx(self.dc, r.0, r.1, h, r.2, r.3, 0, null_mut(), DI_NORMAL)
-                            != 0;
-                    DestroyCursor(h);
-                    if ok {
-                        return;
+            if let Some(path) = pack.paths.get(key) {
+                let drawn = CURSORS.with(|cache| {
+                    let mut cache = cache.borrow_mut();
+                    if cache.len() >= 40 && !cache.contains_key(path) {
+                        cache.clear();
                     }
+                    let entry = cache
+                        .entry(path.clone())
+                        .or_insert_with(|| CursorImage::load(path));
+                    if entry.last_check.elapsed().as_secs() >= 2 {
+                        entry.last_check = Instant::now();
+                        if entry.modified != std::fs::metadata(path).and_then(|m| m.modified()).ok()
+                        {
+                            *entry = CursorImage::load(path);
+                        }
+                    }
+                    if entry.handle.is_null() {
+                        return false;
+                    }
+                    let step = entry.frame(phase);
+                    DrawIconEx(
+                        self.dc,
+                        r.0,
+                        r.1,
+                        entry.handle,
+                        r.2,
+                        r.3,
+                        step,
+                        null_mut(),
+                        DI_NORMAL,
+                    ) != 0
+                        || DrawIconEx(
+                            self.dc,
+                            r.0,
+                            r.1,
+                            entry.handle,
+                            r.2,
+                            r.3,
+                            0,
+                            null_mut(),
+                            DI_NORMAL,
+                        ) != 0
+                });
+                if drawn {
+                    return;
                 }
             }
             let image = art::draw(key, r.2 as u32, s, phase);
@@ -597,8 +636,11 @@ const EFFECTS: [R; 3] = [
     R(761, 575, 84, 32),
 ];
 mod intake;
+mod profiles;
 use intake::Intake;
+use profiles::{PROFILES, Profiles};
 struct Studio {
+    profiles: Profiles,
     intake: Option<Intake>,
     follow: bool,
     edit: Option<(u8, String)>,
@@ -664,6 +706,7 @@ impl Studio {
         let hex = fmt_hex(&s);
         let engine = Engine::start(Config::from(&s, active), false);
         Self {
+            profiles: Profiles::load(),
             intake: None,
             follow: true,
             edit: None,
@@ -761,6 +804,22 @@ impl Studio {
                     wide(crate::language::label(label, self.settings.english)).as_ptr(),
                 );
             }
+            AppendMenuW(menu, MF_SEPARATOR, 0, null());
+            AppendMenuW(
+                menu,
+                if self.profiles.favorite(self.pack()) {
+                    MF_CHECKED
+                } else {
+                    MF_STRING
+                },
+                5,
+                wide(if self.settings.english {
+                    "Pin to tray menu"
+                } else {
+                    "В избранное в трее"
+                })
+                .as_ptr(),
+            );
             let mut pt = POINT {
                 x: scaled(LIBRARY.0, self.scale),
                 y: scaled(52, self.scale),
@@ -780,6 +839,11 @@ impl Studio {
                 self.edit = Some((id as u8 - 1, String::new()));
                 self.hex_edit = false;
                 self.focus = None;
+            }
+            if id == 5 {
+                if let Err(e) = self.profiles.toggle(&self.packs[self.chosen]) {
+                    self.error(hwnd, e)
+                }
             }
             if id == 4
                 && editable
@@ -808,6 +872,7 @@ impl Studio {
         let mut v = vec![R(577, 11, 145, 39), R(736, 11, 226, 39)];
         if self.settings_page {
             v.extend([
+                PROFILES,
                 R(891, 96, 169, 40),
                 R(698, 316, 365, 45),
                 R(810, 503, 253, 42),
@@ -910,6 +975,7 @@ impl Studio {
             .insert(k.into(), STYLES[(i + 1) % 4].into());
     }
     fn refresh_catalog(&mut self, name: &str) {
+        CURSORS.with(|cache| cache.borrow_mut().clear());
         self.packs = model::catalog();
         self.chosen = self.packs.iter().position(|p| p.name == name).unwrap_or(0);
         self.scroll = self.chosen.saturating_sub(6);
@@ -925,6 +991,13 @@ impl Studio {
         self.hex = fmt_hex(&self.draft);
         self.hex_edit = false;
         self.status = "Изменения отменены".into();
+    }
+    fn sync_motion(&mut self) {
+        self.profiles.refresh(true);
+        self.engine.update(
+            &self.profiles.effective(&self.settings),
+            self.active && !self.profiles.paused,
+        );
     }
     fn apply(&mut self) -> Res<()> {
         if self.hex_edit {
@@ -946,13 +1019,13 @@ impl Studio {
             self.active = true;
             self.status = "Схема применена".into();
         }
-        self.engine.update(&self.settings, self.active);
+        self.sync_motion();
         result.map(|_| ())
     }
     fn reset(&mut self, persist: bool) -> Res<()> {
         self.engine.update(&self.settings, false);
         if let Err(e) = model::restore() {
-            self.engine.update(&self.settings, self.active);
+            self.sync_motion();
             return Err(e);
         }
         self.active = false;
@@ -1668,7 +1741,22 @@ impl Studio {
                 false,
                 false,
             );
-            c.text(R(300, 766, 443, 25), &self.status, 12, ACC, true, DT_LEFT);
+            c.text(
+                R(300, 766, 443, 25),
+                if self.profiles.paused {
+                    if c.english {
+                        "Effects paused"
+                    } else {
+                        "Эффекты на паузе"
+                    }
+                } else {
+                    &self.status
+                },
+                12,
+                ACC,
+                true,
+                DT_LEFT,
+            );
             c.text(
                 R(300, 792, 443, 19),
                 if self.draft.scheme == "SYSTEM" {
@@ -1687,6 +1775,17 @@ impl Studio {
     }
     unsafe fn draw_settings(&self, c: &Canvas) {
         unsafe {
+            c.button(
+                PROFILES,
+                if c.english {
+                    "Motion profiles"
+                } else {
+                    "Профили движения"
+                },
+                false,
+                false,
+                PROFILES.hit(self.hover.0, self.hover.1),
+            );
             c.button(
                 R(891, 96, 169, 40),
                 if c.english {
@@ -1982,94 +2081,37 @@ impl Studio {
                 )
             };
             let (x, y) = pos(t);
-            let color = self.draft.rgb();
-
-            if self.draft.trail_enabled && self.draft.orbit() {
-                let mut orbit = crate::overlay::Orbit::default();
-                let cfg = Config::from(&self.draft, true);
-                let mut frame = orbit.step(x, y, 8., 0., 0, cfg);
-                for i in (0..48).rev() {
-                    let n = t - i as f32 * 0.008;
-                    let (px, py) = pos(n);
-                    frame = orbit.step(
-                        px,
-                        py,
-                        8.,
-                        n as f64 * 1000.,
-                        (n.rem_euclid(2.1) < 0.04) as u8,
-                        cfg,
-                    );
+            if self.draft.trail_enabled {
+                crate::overlay::preview(c.dc, t, pos, Config::from(&self.draft, true));
+            }
+            let (hx, hy) = self
+                .pack()
+                .paths
+                .get("Arrow")
+                .and_then(|path| {
+                    CURSORS.with(|cache| {
+                        cache
+                            .borrow_mut()
+                            .entry(path.clone())
+                            .or_insert_with(|| CursorImage::load(path))
+                            .hotspot
+                    })
+                })
+                .unwrap_or_else(|| art::hot("Arrow", 32, &self.draft));
+            c.glyph(
+                R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
+                &self.draft,
+                self.pack(),
+                "Arrow",
+                t * 360.,
+                deep,
+            );
+            if self.paused.is_some() {
+                let (x, y) = (x as i32, y as i32);
+                for sign in [-1, 1] {
+                    c.line(x + sign * 5, y, x + sign * 12, y, ACC, 1);
+                    c.line(x, y + sign * 5, x, y + sign * 12, ACC, 1);
                 }
-                let (rx, ry) = frame.center;
-                let radius = frame.radius;
-                let old = SelectObject(c.dc, GetStockObject(NULL_BRUSH));
-                let pen = CreatePen(
-                    PS_SOLID,
-                    1,
-                    rgb(
-                        (color[0] as f32 * 0.7) as u8,
-                        (color[1] as f32 * 0.7) as u8,
-                        (color[2] as f32 * 0.7) as u8,
-                    ),
-                );
-                let oldp = SelectObject(c.dc, pen);
-                Ellipse(
-                    c.dc,
-                    (rx - radius) as i32,
-                    (ry - radius) as i32,
-                    (rx + radius) as i32,
-                    (ry + radius) as i32,
-                );
-                SelectObject(c.dc, old);
-                SelectObject(c.dc, oldp);
-                DeleteObject(pen);
-                let (hx, hy) = art::hot("Arrow", 32, &self.draft);
-                c.glyph(
-                    R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
-                    &self.draft,
-                    self.pack(),
-                    "Arrow",
-                    0.,
-                    deep,
-                );
-            } else if self.draft.trail_enabled && !self.draft.orbit() {
-                for i in 0..28 {
-                    let span = self.draft.trail_milliseconds as f32 / 1000.;
-                    let (ax, ay) = pos(t - (28 - i) as f32 * span / 28.);
-                    let (bx, by) = pos(t - (27 - i) as f32 * span / 28.);
-                    let v = (i as f32 + 1.) / 28.;
-                    c.line(
-                        ax as i32,
-                        ay as i32,
-                        bx as i32,
-                        by as i32,
-                        rgb(
-                            (color[0] as f32 * v) as u8,
-                            (color[1] as f32 * v) as u8,
-                            (color[2] as f32 * v) as u8,
-                        ),
-                        1.max((self.draft.trail_width * v) as i32),
-                    );
-                }
-                let (hx, hy) = art::hot("Arrow", 32, &self.draft);
-                c.glyph(
-                    R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
-                    &self.draft,
-                    self.pack(),
-                    "Arrow",
-                    0.,
-                    deep,
-                );
-            } else {
-                let (hx, hy) = art::hot("Arrow", 32, &self.draft);
-                c.glyph(
-                    R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
-                    &self.draft,
-                    self.pack(),
-                    "Arrow",
-                    0.,
-                    deep,
-                );
             }
             RestoreDC(c.dc, saved);
         }
@@ -2204,6 +2246,13 @@ impl Studio {
                 return;
             }
             if self.settings_page {
+                if PROFILES.hit(x, y) {
+                    if let Err(e) = self.profiles.menu(hwnd, self.settings.english, self.scale) {
+                        self.error(hwnd, e)
+                    }
+                    self.sync_motion();
+                    return;
+                }
                 if r(891, 96, 169, 40) {
                     let mut next = self.settings.clone();
                     next.english = !next.english;
@@ -2524,6 +2573,33 @@ impl Studio {
         self.intake = Some(Intake::start(p, ROLES[self.role].key, base, merge));
     }
 }
+fn cursor_hotspot(path: &std::path::Path, size: u32) -> Option<(u16, u16)> {
+    use std::io::Read;
+    if !path.extension()?.eq_ignore_ascii_case("cur") {
+        return None;
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut header = [0u8; 6];
+    file.read_exact(&mut header).ok()?;
+    if header[..4] != [0, 0, 2, 0] {
+        return None;
+    }
+    let count = u16::from_le_bytes([header[4], header[5]]).min(256);
+    let mut best = None;
+    for _ in 0..count {
+        let mut entry = [0u8; 16];
+        file.read_exact(&mut entry).ok()?;
+        let dim = |v: u8| if v == 0 { 256 } else { v as u32 };
+        let (w, h) = (dim(entry[0]), dim(entry[1]));
+        let x = u16::from_le_bytes([entry[4], entry[5]]) as u32;
+        let y = u16::from_le_bytes([entry[6], entry[7]]) as u32;
+        let distance = w.abs_diff(size) + h.abs_diff(size);
+        if x < w && y < h && best.is_none_or(|(d, _)| d > distance) {
+            best = Some((distance, ((x * size / w) as u16, (y * size / h) as u16)))
+        }
+    }
+    best.map(|(_, p)| p)
+}
 fn ani_timing(data: &[u8]) -> Vec<u32> {
     if data.get(..4) != Some(b"RIFF") || data.get(8..12) != Some(b"ACON") {
         return vec![1];
@@ -2557,36 +2633,55 @@ fn ani_timing(data: &[u8]) -> Vec<u32> {
         .map(|i| word(rates, i as usize * 4).unwrap_or(rate).clamp(1, 3600))
         .collect()
 }
-fn anim_step(path: &std::path::Path, phase: f32) -> u32 {
-    if !path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("ani"))
-    {
-        return 0;
-    }
-    thread_local! {static TIMINGS:RefCell<std::collections::BTreeMap<PathBuf,Vec<u32>>>=const{RefCell::new(std::collections::BTreeMap::new())};}
-    TIMINGS.with(|cache| {
-        let mut map = cache.borrow_mut();
-        if map.len() > 128 {
-            map.clear()
+thread_local! {static CURSORS:RefCell<std::collections::BTreeMap<PathBuf,CursorImage>>=const{RefCell::new(std::collections::BTreeMap::new())};}
+struct CursorImage {
+    handle: HCURSOR,
+    rates: Vec<u32>,
+    hotspot: Option<(u16, u16)>,
+    last_check: Instant,
+    modified: Option<std::time::SystemTime>,
+}
+impl Drop for CursorImage {
+    fn drop(&mut self) {
+        if !self.handle.is_null() {
+            unsafe {
+                DestroyCursor(self.handle);
+            }
         }
-        let rates = map.entry(path.into()).or_insert_with(|| {
-            use std::io::Read;
-            let mut data = Vec::new();
+    }
+}
+impl CursorImage {
+    fn load(path: &std::path::Path) -> Self {
+        use std::io::Read;
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let handle = unsafe { LoadCursorFromFileW(pathwide(path).as_ptr()) };
+        let mut data = Vec::new();
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ani"))
+        {
             if let Ok(file) = std::fs::File::open(path) {
                 let _ = file.take(12 * 1024 * 1024).read_to_end(&mut data);
             }
-            ani_timing(&data)
-        });
-        let mut tick = (phase / 6.) as u32 % rates.iter().sum::<u32>();
-        for (i, &duration) in rates.iter().enumerate() {
+        }
+        Self {
+            handle,
+            rates: ani_timing(&data),
+            hotspot: cursor_hotspot(path, 32),
+            last_check: Instant::now(),
+            modified,
+        }
+    }
+    fn frame(&self, phase: f32) -> u32 {
+        let mut tick = (phase / 6.) as u32 % self.rates.iter().sum::<u32>();
+        for (i, &duration) in self.rates.iter().enumerate() {
             if tick < duration {
                 return i as u32;
             }
             tick -= duration;
         }
         0
-    })
+    }
 }
 #[test]
 fn variable_ani_rates() {
@@ -2620,6 +2715,24 @@ unsafe fn save_zip(hwnd: HWND) -> Option<PathBuf> {
         ofn.lpstrDefExt = ext.as_ptr();
         ofn.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
         if GetSaveFileNameW(&mut ofn) == 0 {
+            return None;
+        }
+        let n = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
+        Some(PathBuf::from(String::from_utf16_lossy(&buffer[..n])))
+    }
+}
+unsafe fn pick_executable(hwnd: HWND) -> Option<PathBuf> {
+    unsafe {
+        let mut buffer = [0u16; 32768];
+        let mut filter: Vec<u16> = "Application\0*.exe\0\0".encode_utf16().collect();
+        let mut ofn: OPENFILENAMEW = zeroed();
+        ofn.lStructSize = size_of::<OPENFILENAMEW>() as u32;
+        ofn.hwndOwner = hwnd;
+        ofn.lpstrFilter = filter.as_mut_ptr();
+        ofn.lpstrFile = buffer.as_mut_ptr();
+        ofn.nMaxFile = buffer.len() as u32;
+        ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        if GetOpenFileNameW(&mut ofn) == 0 {
             return None;
         }
         let n = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
@@ -2747,7 +2860,16 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     }
                     Some(0)
                 }
+                WM_HOTKEY if wp == profiles::KEY_ID as usize => {
+                    s.profiles.paused = !s.profiles.paused;
+                    s.sync_motion();
+                    InvalidateRect(hwnd, null(), 0);
+                    Some(0)
+                }
                 WM_TIMER => {
+                    if s.active && s.profiles.refresh(false) {
+                        s.sync_motion();
+                    }
                     if let Some(view) = &mut s.intake {
                         match view.poll() {
                             Ok(true) => {
@@ -3019,16 +3141,71 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                             menu,
                             MF_STRING,
                             CMD_SHOW,
-                            wide("Открыть CursorFlux").as_ptr(),
+                            wide(if s.settings.english {
+                                "Open CursorFlux"
+                            } else {
+                                "Открыть CursorFlux"
+                            })
+                            .as_ptr(),
                         );
                         AppendMenuW(
                             menu,
                             MF_STRING,
                             CMD_RESET,
-                            wide("Вернуть системный курсор").as_ptr(),
+                            wide(if s.settings.english {
+                                "Restore Windows cursors"
+                            } else {
+                                "Вернуть системный курсор"
+                            })
+                            .as_ptr(),
                         );
+                        AppendMenuW(
+                            menu,
+                            MF_STRING,
+                            4,
+                            wide(if s.profiles.paused {
+                                if s.settings.english {
+                                    "Resume effects"
+                                } else {
+                                    "Возобновить эффекты"
+                                }
+                            } else if s.settings.english {
+                                "Pause effects"
+                            } else {
+                                "Приостановить эффекты"
+                            })
+                            .as_ptr(),
+                        );
+                        for (i, pack) in s
+                            .packs
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, p)| s.profiles.favorite(p))
+                        {
+                            let name = pack.name.replace("&", "&&");
+                            AppendMenuW(
+                                menu,
+                                if s.active && s.settings.pack_name == pack.name {
+                                    MF_CHECKED
+                                } else {
+                                    MF_STRING
+                                },
+                                100 + i,
+                                wide(&format!("★  {name}")).as_ptr(),
+                            );
+                        }
                         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-                        AppendMenuW(menu, MF_STRING, CMD_EXIT, wide("Выйти").as_ptr());
+                        AppendMenuW(
+                            menu,
+                            MF_STRING,
+                            CMD_EXIT,
+                            wide(if s.settings.english {
+                                "Exit"
+                            } else {
+                                "Выйти"
+                            })
+                            .as_ptr(),
+                        );
                         let mut p: POINT = zeroed();
                         GetCursorPos(&mut p);
                         SetForegroundWindow(hwnd);
@@ -3042,13 +3219,39 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                             null(),
                         );
                         DestroyMenu(menu);
-                        if choice == CMD_SHOW as i32 {
+                        if choice >= 100 && (choice as usize - 100) < s.packs.len() {
+                            if s.draft == s.settings
+                                || MessageBoxW(
+                                    hwnd,
+                                    wide(if s.settings.english {
+                                        "Discard your changes and apply this pack?"
+                                    } else {
+                                        "Отменить правки и применить выбранный набор?"
+                                    })
+                                    .as_ptr(),
+                                    wide("CursorFlux").as_ptr(),
+                                    MB_YESNO | MB_DEFBUTTON2,
+                                ) == IDYES
+                            {
+                                s.undo();
+                                s.select_pack(choice as usize - 100);
+                                s.scroll = s.chosen.saturating_sub(6);
+                                if let Err(e) = s.apply() {
+                                    s.error(hwnd, e)
+                                }
+                                InvalidateRect(hwnd, null(), 0);
+                            }
+                        } else if choice == CMD_SHOW as i32 {
                             ShowWindow(hwnd, SW_RESTORE);
                             SetForegroundWindow(hwnd);
                         } else if choice == CMD_RESET as i32 {
                             if let Err(e) = s.reset(true) {
                                 s.error(hwnd, e);
                             }
+                            InvalidateRect(hwnd, null(), 0);
+                        } else if choice == 4 {
+                            s.profiles.paused = !s.profiles.paused;
+                            s.sync_motion();
                             InvalidateRect(hwnd, null(), 0);
                         } else if choice == CMD_EXIT as i32 {
                             PostMessageW(hwnd, WM_APP + 11, 0, 0);
@@ -3199,6 +3402,9 @@ pub fn run(background: bool) -> Res<()> {
                 ShowWindow(hwnd, SW_SHOW);
             }
             s.tray = icon;
+            if let Err(e) = s.profiles.register(hwnd) {
+                s.error(hwnd, e)
+            }
             if desired {
                 if let Err(e) = s.apply() {
                     s.error(hwnd, e);
@@ -3379,7 +3585,7 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
         let pct = std::env::var("CURSORFLUX_PREVIEW_SCALE")
             .ok()
             .and_then(|v| v.parse::<u32>().ok())
-            .filter(|v| (100..=200).contains(v))
+            .filter(|v| (50..=200).contains(v))
             .unwrap_or(100);
         let (w, h) = (scaled(W, pct), scaled(H, pct));
         let screen = GetDC(null_mut());

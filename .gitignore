@@ -22,3 +22,10 @@ update-check.txt
 update-download-test.txt
 update-success.txt
 error.txt
+
+motion-profiles.json
+apply-pending.json
+active-paths.json
+benchmark.txt
+ready-*.txt
+monitor-scroll-test.txt

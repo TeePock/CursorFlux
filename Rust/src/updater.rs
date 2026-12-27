@@ -290,6 +290,57 @@ pub fn install(pid: u32) -> Res<()> {
     {
         return Err("Курсоры ещё не восстановлены. Обновление не применено.".into());
     }
+    let verified = verify_stage(&stage)?;
+    if verified.archive_sha != plan.archive_sha {
+        return Err("Обновление изменилось во время ожидания".into());
+    }
+    replace_and_verify(
+        root,
+        &stage,
+        |old| {
+            let mut new = Command::new(&old)
+                .arg("--updated")
+                .current_dir(root)
+                .spawn()?;
+            let ready = root.join(format!("ready-{}.txt", new.id()));
+            let started = std::time::Instant::now();
+            loop {
+                if let Some(status) = new.try_wait()? {
+                    return Err(format!("Ошибка запуска: {status}").into());
+                }
+                if fs::read_to_string(&ready).ok().as_deref() == Some(&plan.release.version) {
+                    let _ = fs::remove_file(ready);
+                    break;
+                }
+                if started.elapsed() > Duration::from_secs(30) {
+                    new.kill()?;
+                    new.wait()?;
+                    return Err("Нет подтверждения запуска".into());
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            thread::sleep(Duration::from_secs(2));
+            if let Some(status) = new.try_wait()? {
+                return Err(format!("Обновлённая версия завершилась: {status}").into());
+            }
+            let _ = fs::write(
+                root.join("update-success.txt"),
+                format!("Updated {} to {}", VERSION, plan.release.version),
+            );
+            Ok(())
+        },
+        |old| {
+            Command::new(old).current_dir(root).spawn()?;
+            Ok(())
+        },
+    )
+}
+fn replace_and_verify(
+    root: &Path,
+    stage: &Path,
+    start: impl FnOnce(&Path) -> Res<()>,
+    restart: impl FnOnce(&Path) -> Res<()>,
+) -> Res<()> {
     let old = root.join("CursorFluxRust.exe");
     let icon = root.join("CursorFlux.ico");
     let backup = root
@@ -297,51 +348,46 @@ pub fn install(pid: u32) -> Res<()> {
         .join(format!("v{}-{}", VERSION, model::now_id()));
     fs::create_dir_all(&backup)?;
     fs::copy(&old, backup.join("CursorFluxRust.exe"))?;
-    if icon.exists() {
-        fs::copy(&icon, backup.join("CursorFlux.ico"))?;
+    for file in [
+        "CursorFlux.ico",
+        "settings.json",
+        "motion-profiles.json",
+        "Packs/index.json",
+    ] {
+        if root.join(file).try_exists()? {
+            let target = backup.join(file);
+            fs::create_dir_all(target.parent().unwrap())?;
+            fs::copy(root.join(file), target)?;
+        }
     }
     let result = (|| -> Res<()> {
         unsafe {
             move_replace(&stage.join("new.exe"), &old)?;
             move_replace(&stage.join("new.ico"), &icon)?;
         }
-        let mut new = Command::new(&old)
-            .arg("--updated")
-            .current_dir(root)
-            .spawn()?;
-        let ready = root.join(format!("ready-{}.txt", new.id()));
-        let started = std::time::Instant::now();
-        loop {
-            if let Some(status) = new.try_wait()? {
-                return Err(format!("Ошибка запуска: {status}").into());
-            }
-            if fs::read_to_string(&ready).ok().as_deref() == Some(&plan.release.version) {
-                let _ = fs::remove_file(ready);
-                break;
-            }
-            if started.elapsed() > Duration::from_secs(30) {
-                new.kill()?;
-                new.wait()?;
-                return Err("Нет подтверждения запуска".into());
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-        thread::sleep(Duration::from_secs(2));
-        if let Some(status) = new.try_wait()? {
-            return Err(format!("Обновлённая версия завершилась: {status}").into());
-        }
-        let _ = fs::write(
-            root.join("update-success.txt"),
-            format!("Updated {} to {}", VERSION, plan.release.version),
-        );
-        Ok(())
+        start(&old)
     })();
     if result.is_err() {
-        fs::copy(backup.join("CursorFluxRust.exe"), &old)?;
-        if backup.join("CursorFlux.ico").is_file() {
-            fs::copy(backup.join("CursorFlux.ico"), &icon)?;
+        for file in [
+            "CursorFluxRust.exe",
+            "CursorFlux.ico",
+            "settings.json",
+            "motion-profiles.json",
+            "Packs/index.json",
+        ] {
+            let source = backup.join(file);
+            let destination = root.join(file);
+            if source.try_exists()? {
+                let temp = stage.join("rollback.tmp");
+                fs::copy(source, &temp)?;
+                unsafe {
+                    move_replace(&temp, &destination)?;
+                }
+            } else if file == "CursorFlux.ico" && destination.try_exists()? {
+                fs::remove_file(destination)?;
+            }
         }
-        let _ = Command::new(&old).current_dir(root).spawn();
+        restart(&old)?;
     }
     result
 }
@@ -372,4 +418,42 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
     }
+}
+
+#[test]
+fn failed_launch_restores_binary_icon_and_preferences() {
+    let root = model::app_dir().join(format!("update-test-{}", model::now_id()));
+    let stage = root.join("Updates/stage");
+    fs::create_dir_all(&stage).unwrap();
+    let files = [
+        "CursorFluxRust.exe",
+        "CursorFlux.ico",
+        "settings.json",
+        "motion-profiles.json",
+    ];
+    for name in files {
+        fs::write(root.join(name), b"original").unwrap()
+    }
+    fs::write(stage.join("new.exe"), b"new").unwrap();
+    fs::write(stage.join("new.ico"), b"icon").unwrap();
+    let mut restarted = false;
+    let result = replace_and_verify(
+        &root,
+        &stage,
+        |exe| {
+            assert_eq!(fs::read(exe)?, b"new");
+            fs::write(root.join("settings.json"), b"changed")?;
+            Err("no ready signal".into())
+        },
+        |exe| {
+            assert_eq!(fs::read(exe)?, b"original");
+            restarted = true;
+            Ok(())
+        },
+    );
+    assert!(result.is_err() && restarted);
+    for name in files {
+        assert_eq!(fs::read(root.join(name)).unwrap(), b"original")
+    }
+    fs::remove_dir_all(root).unwrap();
 }
