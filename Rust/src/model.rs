@@ -656,183 +656,8 @@ fn folder_files(root: &Path) -> Res<Vec<PathBuf>> {
     files.sort();
     Ok(files)
 }
-pub fn inspect_import(path: &Path, english: bool) -> Res<String> {
-    let names: Vec<String> = if path.is_dir() {
-        folder_files(path)?
-            .into_iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
-            .collect()
-    } else {
-        let archive = zip::ZipArchive::new(fs::File::open(path)?)?;
-        if archive.len() > 1000 {
-            return Err("Слишком много файлов".into());
-        }
-        archive
-            .file_names()
-            .filter(|n| is_cursor(Path::new(n)))
-            .map(String::from)
-            .collect()
-    };
-    let mut out = String::new();
-    let mut count = 0;
-    for role in ROLES {
-        let mut matches = names.iter().filter(|n| canonical(n) == Some(role.key));
-        let label = crate::language::label(role.label, english);
-        let source = if let Some(name) = matches.next() {
-            if matches.next().is_some() {
-                return Err(format!("Несколько файлов для {label}. Выберите один файл.").into());
-            }
-            count += 1;
-            name.chars().take(55).collect::<String>()
-        } else {
-            crate::language::label("Авто", english).to_owned()
-        };
-        out.push_str(&format!("{label}  —  {source}\n"));
-    }
-    if count == 0 {
-        return Err("Роли не распознаны. Выберите отдельный файл.".into());
-    }
-    out.push_str(&format!(
-        "\n{count}/17 · {} {}",
-        if english {
-            "Skipped"
-        } else {
-            "Пропущено"
-        },
-        names.len() - count
-    ));
-    Ok(out)
-}
-pub fn import(path: &Path, role: &str, merge: Option<&Pack>) -> Res<Pack> {
-    let root = app_dir().join("Packs");
-    fs::create_dir_all(&root)?;
-    let dir = root.join(now_id());
-    fs::create_dir(&dir)?;
-    let result = (|| -> Res<Pack> {
-        let mut map = merge.map(|p| p.paths.clone()).unwrap_or_default();
-        let mut preset = merge.and_then(|m| m.preset.clone());
-        let mut added = 0;
-        let mut seen = std::collections::BTreeSet::new();
-        let mut add = |file: &Path, r: &str| -> Res<()> {
-            if !seen.insert(r.to_owned()) {
-                return Err(
-                    format!("Несколько файлов для {r}. Выберите один файл для этой роли.").into(),
-                );
-            }
-            validate(file)?;
-            let dest = dir.join(format!(
-                "{r}.{}",
-                file.extension().unwrap().to_string_lossy().to_lowercase()
-            ));
-            fs::copy(file, &dest)?;
-            map.insert(r.to_string(), dest);
-            added += 1;
-            Ok(())
-        };
-        if path.is_dir() {
-            for f in folder_files(path)? {
-                if let Some(role) = canonical(&f.file_name().unwrap().to_string_lossy()) {
-                    add(&f, role)?;
-                }
-            }
-        } else if path
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|s| s.eq_ignore_ascii_case("zip"))
-            .unwrap_or(false)
-        {
-            let mut zip = zip::ZipArchive::new(fs::File::open(path)?)?;
-            if zip.len() > 1000 {
-                return Err("В архиве более 1000 файлов".into());
-            }
-            if let Ok(entry) = zip.by_name("cursorflux-v1.json") {
-                let mut data = Vec::new();
-                std::io::Read::read_to_end(&mut std::io::Read::take(entry, 65537), &mut data)?;
-                if data.len() > 65536 {
-                    return Err("Слишком большой манифест".into());
-                }
-                let mut settings: Settings = serde_json::from_slice(&data)?;
-                settings.normalize();
-                settings.enabled = false;
-                settings.keep_default = false;
-                settings.ui_scale = 0;
-                preset = Some(settings);
-            }
-            let mut total = 0u64;
-            for i in 0..zip.len().min(1000) {
-                let mut entry = zip.by_index(i)?;
-                let name = entry.name().to_owned();
-                if !is_cursor(Path::new(&name)) {
-                    continue;
-                }
-                let Some(role) = canonical(&name) else {
-                    continue;
-                };
-                if entry.size() > 12 * 1024 * 1024 || total + entry.size() > 80 * 1024 * 1024 {
-                    return Err("Слишком большой архив".into());
-                }
-                total += entry.size();
-                let tmp = dir.join(format!(
-                    "tmp-{i}.{}",
-                    Path::new(&name).extension().unwrap().to_string_lossy()
-                ));
-                let mut out = fs::File::create(&tmp)?;
-                let limit = entry.size();
-                if io::copy(&mut std::io::Read::take(&mut entry, limit + 1), &mut out)? != limit {
-                    return Err("Размер файла не совпадает".into());
-                }
-                out.flush()?;
-                drop(out);
-                add(&tmp, role)?;
-                let _ = fs::remove_file(tmp);
-            }
-        } else {
-            add(path, role)?;
-        }
-        if added == 0 {
-            return Err(
-                "Роли файлов не распознаны. Выбери отдельный файл и нужное состояние.".into(),
-            );
-        }
-        let mut list = read_index(&app_dir())?;
-        let original = path
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let base = merge
-            .map(|p| format!("{} — Custom", p.name))
-            .unwrap_or(original);
-        let mut name = base.clone();
-        let mut i = 2;
-        let all = catalog();
-        while all.iter().any(|p| p.name == name) {
-            name = format!("{base} {i}");
-            i += 1;
-        }
-        let pack = Pack {
-            id: Some(now_id()),
-            preset,
-            name,
-            kind: "ИМПОРТ".into(),
-            paths: map,
-        };
-        list.push(pack.clone());
-        store_index(list)?;
-        Ok(pack)
-    })();
-    if result.is_err() {
-        if let Ok(files) = fs::read_dir(&dir) {
-            for file in files.flatten() {
-                if file.file_type().is_ok_and(|t| t.is_file()) && is_cursor(&file.path()) {
-                    let _ = fs::remove_file(file.path());
-                }
-            }
-        }
-        let _ = fs::remove_dir(&dir);
-    }
-    result
-}
+mod intake;
+pub use intake::{Review, import};
 #[derive(Serialize, Deserialize)]
 struct Backup {
     key: String,
@@ -857,7 +682,9 @@ fn cursorroot() -> PathBuf {
     storage_for(&app_dir()).join("Cursors")
 }
 fn read_backup(path: &Path) -> Res<Vec<Backup>> {
-    let rows: Vec<Backup> = serde_json::from_slice(&fs::read(path)?)?;
+    checked_rows(serde_json::from_slice(&fs::read(path)?)?)
+}
+fn checked_rows(rows: Vec<Backup>) -> Res<Vec<Backup>> {
     if rows.len() != ROLES.len()
         || ROLES
             .iter()
@@ -889,24 +716,113 @@ pub fn apply(s: &Settings, pack: &Pack) -> Res<usize> {
 fn journal() -> PathBuf {
     storage_for(&app_dir()).join("apply-pending.json")
 }
-pub fn recover() -> Res<bool> {
-    if !journal().try_exists()? {
-        return Ok(false);
+type Paths = BTreeMap<String, PathBuf>;
+#[derive(Serialize, Deserialize)]
+struct Pending {
+    before: Vec<Backup>,
+    written: Paths,
+    previous_paths: Option<Paths>,
+    first: bool,
+    settings_root: PathBuf,
+    settings_before: Option<Settings>,
+    settings_after: Settings,
+}
+fn manifest_path() -> PathBuf {
+    storage_for(&app_dir()).join("active-paths.json")
+}
+fn previous_paths() -> Res<Option<Paths>> {
+    let path = manifest_path();
+    if path.try_exists()? {
+        let paths: Paths = serde_json::from_slice(&fs::read(path)?)?;
+        if ROLES.iter().any(|r| !paths.contains_key(r.key)) {
+            return Err("Неполная карта указателей".into());
+        }
+        Ok(Some(paths))
+    } else {
+        Ok(None)
     }
-    let rows = read_backup(&journal())?;
-    let key = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey_with_flags(r"Control Panel\Cursors", KEY_READ | KEY_WRITE)?;
-    for row in rows {
-        match key.get_value::<String, _>(&row.key) {
-            Ok(current) if Path::new(&current).starts_with(cursorroot()) => write_row(&key, row)?,
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
+}
+fn rollback_rows(
+    rows: Vec<Backup>,
+    expected: Option<&Paths>,
+    root: &Path,
+    mut current: impl FnMut(&str) -> Res<Option<PathBuf>>,
+    mut write: impl FnMut(Backup) -> Res<()>,
+) -> Res<()> {
+    for row in checked_rows(rows)? {
+        let Some(value) = current(&row.key)? else {
+            continue;
+        };
+        if value.starts_with(root)
+            && expected.is_none_or(|paths| paths.get(&row.key) == Some(&value))
+        {
+            write(row)?;
         }
     }
+    Ok(())
+}
+fn restore_rows(rows: Vec<Backup>, expected: Option<&Paths>) -> Res<()> {
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(r"Control Panel\Cursors", KEY_READ | KEY_WRITE)?;
+    rollback_rows(
+        rows,
+        expected,
+        &cursorroot(),
+        |name| match key.get_value::<String, _>(name) {
+            Ok(path) => Ok(Some(path.into())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        },
+        |row| write_row(&key, row),
+    )?;
     if unsafe { SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0) } == 0 {
         return Err(io::Error::last_os_error().into());
     }
-    fs::remove_file(journal())?;
+    Ok(())
+}
+fn remove_if_present(path: &Path) -> Res<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+pub fn recover() -> Res<bool> {
+    let file = journal();
+    if !file.try_exists()? {
+        return Ok(false);
+    }
+    let data = fs::read(&file)?;
+    if let Ok(pending) = serde_json::from_slice::<Pending>(&data) {
+        if ROLES.iter().any(|r| !pending.written.contains_key(r.key)) {
+            return Err("Неполный журнал применения".into());
+        }
+        restore_rows(pending.before, Some(&pending.written))?;
+        let path = app_dir().join("settings.json");
+        if pending.settings_root == app_dir()
+            && path.try_exists()?
+            && serde_json::from_slice::<Settings>(&fs::read(&path)?)
+                .ok()
+                .as_ref()
+                == Some(&pending.settings_after)
+        {
+            if let Some(old) = pending.settings_before {
+                atomic_json(&path, &old)?
+            } else {
+                remove_if_present(&path)?
+            }
+        }
+        if let Some(paths) = pending.previous_paths {
+            atomic_json(&manifest_path(), &paths)?
+        } else {
+            remove_if_present(&manifest_path())?
+        }
+        if pending.first {
+            remove_if_present(&backupfile())?
+        }
+    } else {
+        restore_rows(read_backup(&file)?, None)?;
+    }
+    fs::remove_file(file)?;
     Ok(true)
 }
 pub fn apply_with(s: &Settings, pack: &Pack, commit: impl FnOnce() -> Res<()>) -> Res<usize> {
@@ -953,10 +869,25 @@ pub fn apply_with(s: &Settings, pack: &Pack, commit: impl FnOnce() -> Res<()>) -
         };
         old.push(item);
     }
+    let settings_path = app_dir().join("settings.json");
+    let settings_before = if settings_path.try_exists()? {
+        serde_json::from_slice(&fs::read(settings_path)?).ok()
+    } else {
+        None
+    };
+    let pending = Pending {
+        before: old,
+        written: files.clone(),
+        previous_paths: previous_paths()?,
+        first: !had_backup,
+        settings_root: app_dir(),
+        settings_before,
+        settings_after: s.clone(),
+    };
+    atomic_json(&journal(), &pending)?;
     if !had_backup {
-        atomic_json(&backup, &old)?;
+        atomic_json(&backup, &pending.before)?;
     }
-    atomic_json(&journal(), &old)?;
     let result = (|| -> Res<usize> {
         for r in ROLES {
             let p = files.get(r.key).ok_or("Missing role")?;
@@ -1001,12 +932,9 @@ pub fn apply_with(s: &Settings, pack: &Pack, commit: impl FnOnce() -> Res<()>) -
         if applied != 13 {
             return Err(format!("Только {applied}/13 стандартных ролей обновились").into());
         }
+        atomic_json(&manifest_path(), &files)?;
         commit()?;
         fs::remove_file(journal())?;
-        let manifest = storage_for(&app_dir()).join("active-paths.json");
-        if atomic_json(&manifest, &files).is_err() {
-            let _ = fs::remove_file(manifest);
-        }
         let _ = fs::write(
             app_dir().join("active-scheme.txt"),
             format!(
@@ -1014,49 +942,31 @@ pub fn apply_with(s: &Settings, pack: &Pack, commit: impl FnOnce() -> Res<()>) -
                 pack.name, s.shape
             ),
         );
-        // Only remove prior, verified generated cursor files owned by this program, never recurse.
-        if let Ok(entries) = fs::read_dir(cursorroot()) {
-            for e in entries.flatten() {
-                let p = e.path();
-                if p == dir || !e.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink()) {
+        // A manifest, not the directory name, establishes which files we own.
+        if let Some(paths) = pending.previous_paths {
+            for (role, file) in paths {
+                let Some(parent) = file.parent() else {
+                    continue;
+                };
+                if parent.parent() != Some(cursorroot().as_path())
+                    || parent == dir
+                    || !is_cursor(&file)
+                    || !ROLES.iter().any(|r| r.key == role)
+                    || file.file_stem() != Some(std::ffi::OsStr::new(&role))
+                    || !parent
+                        .symlink_metadata()
+                        .is_ok_and(|f| f.is_dir() && !f.is_symlink())
+                {
                     continue;
                 }
-                let name = e.file_name().to_string_lossy().to_string();
-                if !name.chars().all(|c| c.is_ascii_digit() || c == '-') {
-                    continue;
-                }
-                if let Ok(children) = fs::read_dir(&p) {
-                    for item in children.flatten() {
-                        let f = item.path();
-                        if item
-                            .file_type()
-                            .is_ok_and(|t| t.is_file() && !t.is_symlink())
-                            && is_cursor(&f)
-                        {
-                            let _ = fs::remove_file(f);
-                        }
-                    }
-                }
-                let _ = fs::remove_dir(&p);
+                let _ = fs::remove_file(&file);
+                let _ = fs::remove_dir(parent);
             }
         }
         Ok(applied)
     })();
     if let Err(err) = &result {
-        let rollback = (|| -> Res<()> {
-            for row in old {
-                write_row(&key, row)?;
-            }
-            if unsafe { SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0) } == 0 {
-                return Err(io::Error::last_os_error().into());
-            }
-            fs::remove_file(journal())?;
-            if !had_backup {
-                fs::remove_file(backup)?;
-            }
-            Ok(())
-        })();
-        if let Err(e) = rollback {
+        if let Err(e) = recover() {
             return Err(format!("{err}. Ошибка отката: {e}").into());
         }
     }
@@ -1067,47 +977,8 @@ pub fn restore() -> Res<()> {
     let backup = backupfile();
     if backup.try_exists()? {
         let old = read_backup(&backup)?;
-        let manifest = storage_for(&app_dir()).join("active-paths.json");
-        let applied: Option<BTreeMap<String, PathBuf>> = if manifest.try_exists()? {
-            Some(serde_json::from_slice(&fs::read(&manifest)?)?)
-        } else {
-            None
-        };
-        let key = RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey_with_flags(r"Control Panel\Cursors", KEY_READ | KEY_WRITE)?;
-        for v in old {
-            if !ROLES.iter().any(|r| r.key == v.key) {
-                continue;
-            }
-            let current = match key.get_value::<String, _>(&v.key) {
-                Ok(v) => v,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e.into()),
-            };
-            if !Path::new(&current).starts_with(cursorroot())
-                || applied
-                    .as_ref()
-                    .is_some_and(|paths| paths.get(&v.key).is_none_or(|p| p != Path::new(&current)))
-            {
-                continue;
-            }
-            if let Some(bytes) = v.bytes {
-                key.set_raw_value(
-                    &v.key,
-                    &RegValue {
-                        bytes,
-                        vtype: if v.expand { REG_EXPAND_SZ } else { REG_SZ },
-                    },
-                )?;
-            } else {
-                key.delete_value(&v.key)?;
-            }
-        }
-        unsafe {
-            if SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0) == 0 {
-                return Err(io::Error::last_os_error().into());
-            }
-        }
+        let manifest = manifest_path();
+        restore_rows(old, previous_paths()?.as_ref())?;
         fs::remove_file(backup)?;
         let _ = fs::remove_file(manifest);
     }
@@ -1254,4 +1125,62 @@ mod portable_tests {
         assert!(read_backup(&path).is_err());
         fs::remove_file(path).unwrap();
     }
+}
+
+#[test]
+fn rollback_preserves_external_edits_and_retries_partial_writes() {
+    let root = Path::new("managed");
+    let paths: Paths = ROLES
+        .iter()
+        .map(|r| (r.key.to_owned(), root.join(r.key)))
+        .collect();
+    let rows = || {
+        ROLES
+            .iter()
+            .map(|r| Backup {
+                key: r.key.into(),
+                bytes: None,
+                expand: false,
+            })
+            .collect()
+    };
+    for stop in 0..=17 {
+        let mut restored = vec![];
+        rollback_rows(
+            rows(),
+            Some(&paths),
+            root,
+            |key| {
+                let index = ROLES.iter().position(|r| r.key == key).unwrap();
+                Ok(if index >= stop {
+                    None
+                } else if index == 2 {
+                    Some(root.join("other"))
+                } else if index == 4 {
+                    Some("external".into())
+                } else {
+                    Some(paths[key].clone())
+                })
+            },
+            |r| {
+                restored.push(r.key);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            restored.len(),
+            (0..stop).filter(|i| *i != 2 && *i != 4).count()
+        );
+    }
+    assert!(
+        rollback_rows(
+            rows(),
+            Some(&paths),
+            root,
+            |key| Ok(Some(paths[key].clone())),
+            |_| Err("write failed".into())
+        )
+        .is_err()
+    );
 }
