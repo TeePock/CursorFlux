@@ -6,7 +6,7 @@ Personaliza los 17 punteros de Windows. Elige la forma y el color y prueba una e
 
 [![CursorFlux 4.4.0 con estela ION, biblioteca de punteros y controles de movimiento](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
-> **CursorFlux 4.4.0** incluye exportación ZIP, navegación por teclado e interfaz en inglés.
+> **CursorFlux 4.4.1** — En Ajustes, ahora puedes arrastrar la ventana desde cualquier espacio libre de la barra de título.
 
 ## Descargar y ejecutar
 
@@ -14,7 +14,7 @@ Personaliza los 17 punteros de Windows. Elige la forma y el color y prueba una e
 2. Descarga el ZIP para Windows x64 en **Assets**, no el archivo de código fuente.
 3. Extrae el ZIP en una carpeta propia y ejecuta `CursorFluxRust.exe`.
 
-[Descargar 4.4.0](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
+[Descargar 4.4.1](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
 
 No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal.
 

@@ -6,7 +6,7 @@
 
 [![CursorFlux 4.4.0 со следом ION, библиотекой указателей и настройками движения](docs/screenshots/studio.png)](docs/screenshots/studio.png)
 
-> **CursorFlux 4.4.0** добавляет меню «Мои наборы», экспорт ZIP, выбор эффекта отдельно от формы, английские подписи и навигацию с клавиатуры.
+> **CursorFlux 4.4.1** — В настройках теперь можно перетаскивать окно за любую свободную часть верхней панели.
 
 ## Скачать и запустить
 
@@ -14,7 +14,7 @@
 2. Скачайте ZIP для Windows x64 из **Assets**, а не архив исходников.
 3. Распакуйте в отдельную папку, запустите `CursorFluxRust.exe`.
 
-[Скачать 4.4.0](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
+[Скачать 4.4.1](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
 
 При обычном запуске установка Rust, Cargo, .NET и права администратора не нужны.
 

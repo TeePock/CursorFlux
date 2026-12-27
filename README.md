@@ -1,6 +1,6 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.4.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.4.1-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
@@ -8,15 +8,15 @@ Customize all 17 Windows pointers, choose a color and shape, and preview a fadin
 
 [![CursorFlux 4.4.0 with the ION trail, pointer library and motion controls](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
-> **CursorFlux 4.4.0** adds My packs, ZIP export, independent motion, English controls, keyboard navigation and a first-run preview.
+> **CursorFlux 4.4.1** — In Settings, drag the window using any empty part of the title bar.
 
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.4.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.4.1-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
-[Download v4.4.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
+[Download v4.4.1 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
 

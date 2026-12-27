@@ -6,7 +6,7 @@
 
 [![CursorFlux 4.4.0 зі слідом ION, бібліотекою вказівників і параметрами руху](docs/screenshots/studio.png)](docs/screenshots/studio.png)
 
-> **CursorFlux 4.4.0** додає експорт ZIP, навігацію з клавіатури й англійський інтерфейс.
+> **CursorFlux 4.4.1** — У налаштуваннях тепер можна перетягувати вікно за будь-яку вільну частину верхньої панелі.
 
 ## Завантажити та запустити
 
@@ -14,7 +14,7 @@
 2. Завантажте ZIP для Windows x64 з розділу **Assets**, а не архів вихідного коду.
 3. Розпакуйте в окрему папку та запустіть `CursorFluxRust.exe`.
 
-[Завантажити 4.4.0](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
+[Завантажити 4.4.1](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
 
 Для звичайного запуску не потрібні інсталятор, Rust, Cargo, .NET чи права адміністратора.
 

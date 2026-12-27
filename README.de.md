@@ -6,7 +6,7 @@ Passe alle 17 Windows-Mauszeiger an. Wähle Farbe und Form und teste eine verbla
 
 [![CursorFlux 4.4.0 mit ION-Spur, Zeigerbibliothek und Bewegungseinstellungen](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
-> **CursorFlux 4.4.0** mit ZIP-Export, Tastatursteuerung und englischer Oberfläche.
+> **CursorFlux 4.4.1** — In den Einstellungen lässt sich das Fenster jetzt an jeder freien Stelle der Titelleiste verschieben.
 
 ## Download und Start
 
@@ -14,7 +14,7 @@ Passe alle 17 Windows-Mauszeiger an. Wähle Farbe und Form und teste eine verbla
 2. Lade die Windows-x64-ZIP-Datei unter **Assets** herunter, nicht das Quellcodearchiv.
 3. Entpacke sie in einen eigenen Ordner und starte `CursorFluxRust.exe`.
 
-[Version 4.4.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.0/CursorFlux-4.4.0-rust-win-x64.zip.sha256)
+[Version 4.4.1 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
 
 Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich.
 
