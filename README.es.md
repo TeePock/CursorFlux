@@ -1,5 +1,7 @@
 # CursorFlux · Rust nativo
 
+> La versión de prueba **4.4.0** incluye exportación ZIP, navegación por teclado e interfaz en inglés. Las descargas siguientes corresponden a la versión pública 4.3.0.
+
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · **Español**
 
 Un estudio de cursores ligero y nativo para Windows 10/11 x64. Personaliza todos los cursores del sistema, no solo la flecha. Escrito en Rust, sin .NET.

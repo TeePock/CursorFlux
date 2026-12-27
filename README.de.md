@@ -1,5 +1,7 @@
 # CursorFlux · Native Rust-Anwendung
 
+> Testversion **4.4.0** mit ZIP-Export, Tastatursteuerung und englischer Oberfläche. Die folgenden Downloads beziehen sich auf die öffentliche Version 4.3.0.
+
 [English](README.md) · [Русский](README.ru.md) · **Deutsch** · [Українська](README.uk.md) · [Español](README.es.md)
 
 Ein schlankes Cursor-Studio für Windows 10/11 x64. Passe alle Systemmauszeiger an, nicht nur den Pfeil. In Rust geschrieben, ohne .NET-Laufzeit.

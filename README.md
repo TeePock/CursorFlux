@@ -1,5 +1,7 @@
 # CursorFlux · Native Rust
 
+> Preview build **4.4.0** adds My packs, ZIP export, independent motion, English controls, keyboard navigation and a first-run preview. Updates use system curl and GitHub release digests. The download instructions below refer to the public 4.3.0 release.
+
 [![Download latest release](https://img.shields.io/badge/download-v4.3.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)

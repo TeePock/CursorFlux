@@ -1,28 +1,185 @@
-#![windows_subsystem="windows"]
+#![windows_subsystem = "windows"]
 #![allow(dead_code)]
-mod model;mod art;mod overlay;mod studio;mod updater;
-use model::{Res,Settings,Pack};
+mod art;
+mod language;
+mod model;
+mod overlay;
+mod studio;
+mod updater;
+use model::{Pack, Res, Settings};
 use std::sync::atomic::Ordering;
-use std::{fs,thread,time::{Duration,Instant}};
+use std::{
+    fs, thread,
+    time::{Duration, Instant},
+};
 use windows_sys::Win32::UI::HiDpi::*;
-fn tests()->Res<String>{
- let root=model::app_dir().join("TestCursors");let mut s=Settings::default();let p=Pack{name:"ION".into(),kind:"test".into(),paths:Default::default()};art::generate(&s,&p,&root.join("ION"))?;s.scheme="ORBIT".into();art::generate(&s,&p,&root.join("ORBIT"))?;
- let e=overlay::Engine::start(overlay::Config::from(&s,true),true);let start=Instant::now();thread::sleep(Duration::from_millis(750));let ticks=e.stats.ticks.load(Ordering::Relaxed);let frames=e.stats.frames.load(Ordering::Relaxed);let errors=e.stats.errors.load(Ordering::Relaxed);let max=e.stats.max_gap_us.load(Ordering::Relaxed);drop(e);
- if ticks<45||frames<30||errors>0{return Err(format!("Overlay: {ticks} ticks {frames} frames {errors} errors").into());}
- studio::preview_file(&model::app_dir().join("studio-preview.bmp"))?;let report=studio::test_monitor_and_scroll()?;fs::write(model::app_dir().join("monitor-scroll-test.txt"),report)?;
- Ok(format!("PASS: 34/34 cursor files validated; UI thread blocked {:.0}ms, independent overlay {ticks} ticks {frames} frames, max interval {:.2}ms, errors {errors}; {} catalog entries; UI rendered.",start.elapsed().as_secs_f64()*1000.,max as f64/1000.,model::catalog().len()))
+fn tests() -> Res<String> {
+    let root = model::app_dir().join("TestCursors");
+    let mut s = Settings::default();
+    let p = Pack {
+        id: None,
+        preset: None,
+        name: "ION".into(),
+        kind: "test".into(),
+        paths: Default::default(),
+    };
+    art::generate(&s, &p, &root.join("ION"))?;
+    s.scheme = "ORBIT".into();
+    art::generate(&s, &p, &root.join("ORBIT"))?;
+    let e = overlay::Engine::start(overlay::Config::from(&s, true), true);
+    let start = Instant::now();
+    thread::sleep(Duration::from_millis(750));
+    let blocked = start.elapsed();
+    let ticks = e.stats.ticks.load(Ordering::Relaxed);
+    let frames = e.stats.frames.load(Ordering::Relaxed);
+    let errors = e.stats.errors.load(Ordering::Relaxed);
+    let max = e.stats.max_gap_us.load(Ordering::Relaxed);
+    drop(e);
+    if ticks < 45 || frames < 30 || errors > 0 {
+        return Err(format!("Overlay: {ticks} ticks {frames} frames {errors} errors").into());
+    }
+    s.scheme = "ION".into();
+    let ion = overlay::Engine::start(overlay::Config::from(&s, true), true);
+    thread::sleep(Duration::from_millis(750));
+    let ion_frames = ion.stats.frames.load(Ordering::Relaxed);
+    if ion_frames < 30 || ion.stats.errors.load(Ordering::Relaxed) > 0 {
+        return Err("ION render failed".into());
+    }
+    drop(ion);
+    studio::preview_file(&model::app_dir().join("studio-preview.bmp"))?;
+    let report = studio::test_monitor_and_scroll()?;
+    fs::write(model::app_dir().join("monitor-scroll-test.txt"), report)?;
+    Ok(format!(
+        "PASS: 34/34 cursor files validated; UI thread blocked {:.0}ms, ION {ion_frames} frames, ORBIT {ticks} ticks {frames} frames, max interval {:.2}ms, errors {errors}; {} catalog entries; UI rendered.",
+        blocked.as_secs_f64() * 1000.,
+        max as f64 / 1000.,
+        model::catalog().len()
+    ))
 }
-fn live_test()->Res<String>{
- let before=model::snapshot()?;let mut s=Settings::default();let p=model::catalog()[0].clone();let a=model::apply(&s,&p)?;model::restore()?;if model::snapshot()?!=before{return Err("ION restore mismatch".into())}
- s.scheme="ORBIT".into();let p=model::catalog()[1].clone();let b=model::apply(&s,&p)?;model::restore()?;if model::snapshot()?!=before{return Err("ORBIT restore mismatch".into())}
- Ok(format!("PASS: ION {a}/13, ORBIT {b}/13, all 17 previous registry roles restored byte-for-byte."))
+fn live_test() -> Res<String> {
+    let before = model::snapshot()?;
+    let mut s = Settings::default();
+    let p = model::catalog()[0].clone();
+    let a = model::apply(&s, &p)?;
+    model::restore()?;
+    if model::snapshot()? != before {
+        return Err("ION restore mismatch".into());
+    }
+    s.scheme = "ORBIT".into();
+    let p = model::catalog()[1].clone();
+    let b = model::apply(&s, &p)?;
+    model::restore()?;
+    if model::snapshot()? != before {
+        return Err("ORBIT restore mismatch".into());
+    }
+    Ok(format!(
+        "PASS: ION {a}/13, ORBIT {b}/13, all 17 previous registry roles restored byte-for-byte."
+    ))
 }
-fn main(){
- unsafe{SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);}
- let args:Vec<String>=std::env::args().collect();
- let result:Res<()>=if args.get(1).map(|a|a.as_str())==Some("--install-update"){match args.get(2).and_then(|p|p.parse::<u32>().ok()){Some(pid)=>{let r=updater::install(pid);if let Err(e)=&r{updater::error_message(&e.to_string());}r},None=>Err("Invalid update pid".into())}}else if args.get(1).map(|a|a.as_str())==Some("--check-update"){let r=updater::check(args.get(2).map(|a|a.as_str()).unwrap_or(updater::VERSION));fs::write(model::app_dir().join("update-check.txt"),format!("{r:?}")).unwrap_or(());r.map(|_|())}else if args.get(1).map(|a|a.as_str())==Some("--test-update-download"){let r=(||->Res<String>{let current=args.get(2).map(|a|a.as_str()).unwrap_or(updater::VERSION);let rel=updater::check(current)?.ok_or("No newer version")?;let path=updater::prepare(rel,current)?;updater::verify_prepared(&path)})();fs::write(model::app_dir().join("update-download-test.txt"),format!("{r:?}")).unwrap_or(());r.map(|_|())}else if args.iter().any(|a|a=="--self-test"){let r=tests();let s=match &r{Ok(x)=>x.clone(),Err(e)=>format!("FAIL: {e}")};let _=fs::write(model::app_dir().join("self-test.txt"),s);r.map(|_|())}
- else if args.iter().any(|a|a=="--test-live"){let r=live_test();if r.is_err(){let _=model::restore();}let s=match &r{Ok(x)=>x.clone(),Err(e)=>format!("FAIL: {e}")};let _=fs::write(model::app_dir().join("live-test.txt"),s);r.map(|_|())}
- else if args.iter().any(|a|a=="--restore"){model::restore()}else if args.iter().any(|a|a=="--quit"){studio::quit();Ok(())}else{studio::run(args.iter().any(|a|a=="--background"))};
- if let Err(e)=result{let _=fs::write(model::app_dir().join("error.txt"),e.to_string());std::process::exit(1);}
+fn main() {
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    let args: Vec<String> = std::env::args().collect();
+    if !matches!(
+        args.get(1).map(String::as_str),
+        Some(
+            "--quit"
+                | "--self-test"
+                | "--install-update"
+                | "--test-update-download"
+                | "--check-update"
+        )
+    ) {
+        unsafe {
+            use windows_sys::Win32::{
+                Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
+                System::Threading::CreateMutexW,
+                UI::WindowsAndMessaging::*,
+            };
+            let handle = CreateMutexW(
+                std::ptr::null(),
+                0,
+                model::wide(r"Local\CursorFluxStudioLock").as_ptr(),
+            );
+            if handle.is_null() {
+                std::process::exit(1)
+            }
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                if args.iter().any(|v| v == "--restore" || v == "--test-live") {
+                    std::process::exit(1)
+                }
+                let h = FindWindowW(
+                    model::wide("CursorFluxNativeStudio").as_ptr(),
+                    std::ptr::null(),
+                );
+                if !h.is_null() {
+                    PostMessageW(h, WM_APP + 12, 0, 0);
+                }
+                return;
+            }
+        }
+    }
+    let result: Res<()> = if args.get(1).map(|a| a.as_str()) == Some("--install-update") {
+        match args.get(2).and_then(|p| p.parse::<u32>().ok()) {
+            Some(pid) => {
+                let r = updater::install(pid);
+                if let Err(e) = &r {
+                    updater::error_message(&e.to_string());
+                }
+                r
+            }
+            None => Err("Invalid update pid".into()),
+        }
+    } else if args.get(1).map(|a| a.as_str()) == Some("--check-update") {
+        let r = updater::check(args.get(2).map(|a| a.as_str()).unwrap_or(updater::VERSION));
+        fs::write(model::app_dir().join("update-check.txt"), format!("{r:?}")).unwrap_or(());
+        r.map(|_| ())
+    } else if args.get(1).map(|a| a.as_str()) == Some("--test-update-download") {
+        let r = (|| -> Res<String> {
+            let current = args.get(2).map(|a| a.as_str()).unwrap_or(updater::VERSION);
+            let rel = updater::check(current)?.ok_or("No newer version")?;
+            let path = updater::prepare(rel, current)?;
+            updater::verify_prepared(&path)
+        })();
+        fs::write(
+            model::app_dir().join("update-download-test.txt"),
+            format!("{r:?}"),
+        )
+        .unwrap_or(());
+        r.map(|_| ())
+    } else if args.iter().any(|a| a == "--self-test") {
+        let r = tests();
+        let s = match &r {
+            Ok(x) => x.clone(),
+            Err(e) => format!("FAIL: {e}"),
+        };
+        let _ = fs::write(model::app_dir().join("self-test.txt"), s);
+        r.map(|_| ())
+    } else if args.iter().any(|a| a == "--test-live") {
+        if model::backupfile().try_exists().unwrap_or(true) {
+            std::process::exit(1);
+        }
+        let r = live_test();
+        if r.is_err() {
+            let _ = model::restore();
+        }
+        let s = match &r {
+            Ok(x) => x.clone(),
+            Err(e) => format!("FAIL: {e}"),
+        };
+        let _ = fs::write(model::app_dir().join("live-test.txt"), s);
+        r.map(|_| ())
+    } else if args.iter().any(|a| a == "--restore") {
+        model::restore()
+    } else if args.iter().any(|a| a == "--quit") {
+        studio::quit();
+        Ok(())
+    } else {
+        studio::run(args.iter().any(|a| a == "--background"))
+    };
+    if let Err(e) = result {
+        let _ = fs::write(model::app_dir().join("error.txt"), e.to_string());
+        std::process::exit(1);
+    }
 }
-
