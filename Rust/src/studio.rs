@@ -2600,6 +2600,7 @@ fn cursor_hotspot(path: &std::path::Path, size: u32) -> Option<(u16, u16)> {
     }
     best.map(|(_, p)| p)
 }
+#[inline(never)]
 fn ani_timing(data: &[u8]) -> Vec<u32> {
     if data.get(..4) != Some(b"RIFF") || data.get(8..12) != Some(b"ACON") {
         return vec![1];
@@ -2629,9 +2630,11 @@ fn ani_timing(data: &[u8]) -> Vec<u32> {
         }
         at = end + (end % 2);
     }
-    (0..steps)
-        .map(|i| word(rates, i as usize * 4).unwrap_or(rate).clamp(1, 3600))
-        .collect()
+    let mut durations = vec![rate.clamp(1, 3600); steps as usize];
+    for (duration, bytes) in durations.iter_mut().zip(rates.chunks_exact(4)) {
+        *duration = u32::from_le_bytes(bytes.try_into().unwrap()).clamp(1, 3600);
+    }
+    durations
 }
 thread_local! {static CURSORS:RefCell<std::collections::BTreeMap<PathBuf,CursorImage>>=const{RefCell::new(std::collections::BTreeMap::new())};}
 struct CursorImage {
@@ -3656,4 +3659,10 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
         drop(ui);
         Ok(())
     }
+}
+
+#[test]
+fn default_ani_duration() {
+    let data = art::ani("Wait", &Settings::default());
+    assert_eq!(ani_timing(&data), vec![2; 30]);
 }
