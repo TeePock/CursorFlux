@@ -1,0 +1,23 @@
+name: Windows
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component rustfmt,clippy
+      - run: rustup override set stable-x86_64-pc-windows-gnu
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets
+      - run: cargo test --locked
+      - run: ./package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CursorFlux-win-x64
+          path: Rust/target/package/*
+          if-no-files-found: error
