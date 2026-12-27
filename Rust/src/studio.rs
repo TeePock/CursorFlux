@@ -596,7 +596,10 @@ const EFFECTS: [R; 3] = [
     R(677, 575, 78, 32),
     R(761, 575, 84, 32),
 ];
+mod intake;
+use intake::Intake;
 struct Studio {
+    intake: Option<Intake>,
     follow: bool,
     edit: Option<(u8, String)>,
     focus: Option<usize>,
@@ -661,6 +664,7 @@ impl Studio {
         let hex = fmt_hex(&s);
         let engine = Engine::start(Config::from(&s, active), false);
         Self {
+            intake: None,
             follow: true,
             edit: None,
             focus: None,
@@ -1007,7 +1011,8 @@ impl Studio {
             let pr = pixel_rect(PREVIEW, self.scale);
             let saved = SaveDC(c.dc);
             map_canvas(c.dc, self.scale);
-            if !self.settings_page
+            if self.intake.is_none()
+                && !self.settings_page
                 && rc.left >= pr.left
                 && rc.top >= pr.top
                 && rc.right <= pr.right
@@ -1073,6 +1078,10 @@ impl Studio {
         unsafe {
             c.fill(R(0, 0, W, H), BG);
             c.round(R(0, 0, W, H), 20, BG, STROKE);
+            if let Some(view) = &self.intake {
+                view.draw(c, &self.draft);
+                return;
+            }
             // Integrated window chrome: generous target sizes, real strokes for window icons.
             c.ellipse(R(22, 16, 24, 24), SELECT, ACC);
             c.text(R(23, 14, 23, 26), "➤", 15, ACC, true, DT_CENTER);
@@ -2115,6 +2124,26 @@ impl Studio {
     }
     unsafe fn click(&mut self, hwnd: HWND, x: i32, y: i32) {
         unsafe {
+            if let Some(view) = &mut self.intake {
+                match view.click(hwnd, x, y) {
+                    Ok(Some(pack)) => {
+                        self.intake = None;
+                        if let Some(p) = pack {
+                            self.refresh_catalog(&p.name);
+                            self.select_pack(self.chosen);
+                            self.status = if self.settings.english {
+                                "Imported"
+                            } else {
+                                "Набор импортирован"
+                            }
+                            .into();
+                        }
+                    }
+                    Err(e) => self.error(hwnd, e),
+                    _ => {}
+                }
+                return;
+            }
             let r = |xx, yy, w, h| R(xx, yy, w, h).hit(x, y);
             if self.edit.is_some() {
                 if R(615, 445, 180, 40).hit(x, y) {
@@ -2484,49 +2513,15 @@ impl Studio {
             self.import_path(hwnd, p, merge);
         }
     }
-    unsafe fn import_path(&mut self, hwnd: HWND, p: PathBuf, merge: bool) {
-        unsafe {
-            if !model::is_cursor(&p) {
-                match model::inspect_import(&p, self.settings.english) {
-                    Ok(report) => {
-                        if MessageBoxW(
-                            hwnd,
-                            wide(&report).as_ptr(),
-                            wide(if self.settings.english {
-                                "Import pointers?"
-                            } else {
-                                "Импортировать указатели?"
-                            })
-                            .as_ptr(),
-                            MB_OKCANCEL | MB_ICONINFORMATION,
-                        ) != IDOK
-                        {
-                            return;
-                        }
-                    }
-                    Err(e) => {
-                        self.error(hwnd, e);
-                        return;
-                    }
-                }
-            }
-            let base = if merge {
-                let mut pack = self.pack().clone();
-                pack.preset = Some(self.draft.clone());
-                Some(pack)
-            } else {
-                None
-            };
-            match model::import(&p, ROLES[self.role].key, base.as_ref()) {
-                Ok(pack) => {
-                    let n = pack.name.clone();
-                    self.refresh_catalog(&n);
-                    self.select_pack(self.packs.iter().position(|p| p.name == n).unwrap_or(0));
-                    self.status = format!("ИМПОРТИРОВАНО: {}", pack.paths.len());
-                }
-                Err(e) => self.error(hwnd, e),
-            }
+    unsafe fn import_path(&mut self, _hwnd: HWND, p: PathBuf, merge: bool) {
+        if self.intake.is_some() {
+            return;
         }
+        let mut base = self.pack().clone();
+        base.preset = Some(self.draft.clone());
+        self.focus = None;
+        self.hex_edit = false;
+        self.intake = Some(Intake::start(p, ROLES[self.role].key, base, merge));
     }
 }
 fn ani_timing(data: &[u8]) -> Vec<u32> {
@@ -2739,7 +2734,12 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     let mut buf = [0u16; 32768];
                     let n = DragQueryFileW(drop, 0, buf.as_mut_ptr(), buf.len() as u32) as usize;
                     DragFinish(drop);
-                    if n > 0 && n < buf.len() && !s.settings_page && s.edit.is_none() {
+                    if n > 0
+                        && n < buf.len()
+                        && !s.settings_page
+                        && s.intake.is_none()
+                        && s.edit.is_none()
+                    {
                         let path = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
                         let merge = model::is_cursor(&path);
                         s.import_path(hwnd, path, merge);
@@ -2748,8 +2748,22 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     Some(0)
                 }
                 WM_TIMER => {
+                    if let Some(view) = &mut s.intake {
+                        match view.poll() {
+                            Ok(true) => {
+                                InvalidateRect(hwnd, null(), 0);
+                            }
+                            Err(e) => {
+                                s.intake = None;
+                                s.error(hwnd, e);
+                                InvalidateRect(hwnd, null(), 0);
+                            }
+                            _ => {}
+                        }
+                    }
                     s.poll_update(hwnd);
                     if !s.settings_page
+                        && s.intake.is_none()
                         && s.edit.is_none()
                         && s.paused.is_none()
                         && !s.dragging
@@ -2792,6 +2806,9 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     let (x, y) = point(lp);
                     s.click(hwnd, logical(x, s.scale), logical(y, s.scale));
                     InvalidateRect(hwnd, null(), 0);
+                    Some(0)
+                }
+                WM_LBUTTONDBLCLK if s.intake.is_some() || s.edit.is_some() || s.settings_page => {
                     Some(0)
                 }
                 WM_LBUTTONDBLCLK => {
@@ -2866,6 +2883,15 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                         };
                         InvalidateRect(hwnd, null(), 0);
                     }
+                    Some(0)
+                }
+                WM_KEYDOWN if s.intake.is_some() => {
+                    if wp == VK_ESCAPE as usize {
+                        s.intake = None;
+                    } else if let Some((x, y)) = s.intake.as_mut().unwrap().key(wp) {
+                        s.click(hwnd, x, y)
+                    }
+                    InvalidateRect(hwnd, null(), 0);
                     Some(0)
                 }
                 WM_KEYDOWN if s.edit.is_some() => {
@@ -3099,6 +3125,7 @@ pub fn run(background: bool) -> Res<()> {
             wc.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
         }
         RegisterClassW(&wc);
+        let recovered = model::recover()?;
         let mut settings = Settings::load().unwrap_or_else(|e| {
             crate::updater::error_message(&e.to_string());
             Settings::default()
@@ -3116,7 +3143,6 @@ pub fn run(background: bool) -> Res<()> {
             crate::updater::error_message("Сохранённый набор недоступен. Выберите другой набор.");
             settings = Settings::default();
         }
-        let recovered = model::recover()?;
         let desired = settings.enabled && !recovered;
         if recovered {
             crate::updater::error_message(
@@ -3362,7 +3388,10 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
         let mut ui = Studio::new(Settings::default(), false);
         ui.scale = pct;
         let mode = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
-        if mode == "orbit" {
+        if mode == "import" {
+            let path = model::app_dir().join("TestCursors/ION");
+            ui.intake = Some(Intake::example(path, ui.pack().clone())?);
+        } else if mode == "orbit" {
             ui.select_pack(1);
         } else if mode == "system" {
             ui.select_pack(2);

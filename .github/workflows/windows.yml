@@ -16,6 +16,16 @@ jobs:
       - run: cargo clippy --locked --all-targets
       - run: cargo test --locked
       - run: ./package.ps1
+      - name: Verify live cursor rollback on disposable Windows runner
+        if: runner.environment == 'github-hosted'
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP "CursorFlux-verify"
+          Expand-Archive -Path 'target/package/*.zip' -DestinationPath $folder
+          $process = Start-Process (Join-Path $folder 'CursorFluxRust.exe') -ArgumentList '--test-live' -WindowStyle Hidden -Wait -PassThru
+          Get-Content (Join-Path $folder 'live-test.txt')
+          if ($process.ExitCode) { throw "Cursor restore failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: CursorFlux-win-x64

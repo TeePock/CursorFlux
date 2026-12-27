@@ -61,6 +61,19 @@ fn live_test() -> Res<String> {
     let mut s = Settings::default();
     let p = model::catalog()[0].clone();
     let a = model::apply(&s, &p)?;
+    let ion = model::snapshot()?;
+    let orbit = Settings {
+        scheme: "ORBIT".into(),
+        ..s.clone()
+    };
+    let failed = model::apply_with(&orbit, &model::catalog()[1], || {
+        Err("simulated settings failure".into())
+    });
+    if !failed.is_err_and(|e| e.to_string() == "simulated settings failure")
+        || model::snapshot()? != ion
+    {
+        return Err("Failed ORBIT did not roll back to ION".into());
+    }
     model::restore()?;
     if model::snapshot()? != before {
         return Err("ION restore mismatch".into());
@@ -73,7 +86,7 @@ fn live_test() -> Res<String> {
         return Err("ORBIT restore mismatch".into());
     }
     Ok(format!(
-        "PASS: ION {a}/13, ORBIT {b}/13, all 17 previous registry roles restored byte-for-byte."
+        "PASS: ION {a}/13, rollback to ION, ORBIT {b}/13, all 17 previous registry roles restored byte-for-byte."
     ))
 }
 fn main() {
