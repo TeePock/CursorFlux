@@ -176,6 +176,14 @@ impl Review {
         self.rebuild();
         if self.use_base {
             self.pack.preset = self.base.as_ref().and_then(|p| p.preset.clone());
+            // A manually replaced Arrow must never be covered by the original moving body.
+            if self.chosen[0].is_some()
+                && let Some(s) = self.pack.preset.as_mut()
+                && (s.kind().is_some() || s.classic().is_some())
+            {
+                s.scheme = "SYSTEM".into();
+                s.trail_enabled = s.effect_orbit.is_some() && s.trail_enabled;
+            }
         }
         let mut list = read_index(&app_dir())?;
         let base = self.pack.name.clone();

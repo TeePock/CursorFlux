@@ -7,6 +7,11 @@ use std::{
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 pub fn hot(role: &str, n: u32, s: &Settings) -> (u16, u16) {
     let u = (n as f32 / 32.0 * 2.0).round() as u16;
+    if role == "Arrow"
+        && let Some(kind) = s.kind()
+    {
+        return kind.hot(n);
+    }
     match role {
         "Arrow" if s.scheme == "ORBIT" => (n as u16 / 2, n as u16 / 2),
         "UpArrow" => (n as u16 / 2, u),
@@ -134,6 +139,18 @@ pub fn draw(role: &str, n: u32, s: &Settings, phase: f32) -> Pixmap {
             1.75
         },
     };
+    if role == "Arrow"
+        && let Some(kind) = s.classic()
+    {
+        crate::classic::draw(p.pix.as_mut(), kind, s, (x, y));
+        return p.pix;
+    }
+    if role == "Arrow"
+        && let Some(kind) = s.kind()
+    {
+        crate::motion::native(p.pix.as_mut(), kind, s);
+        return p.pix;
+    }
     if role == "Arrow" && s.scheme == "ORBIT" {
         p.circle(0., 0., if style == "Compact" { 2.0 } else { 2.6 }, true);
         return p.pix;

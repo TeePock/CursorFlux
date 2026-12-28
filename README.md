@@ -1,41 +1,55 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.4.1-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.5.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
-Customize all 17 Windows pointers, choose a color and shape, and preview a fading trail or a ring that follows your mouse. CursorFlux runs on Windows 10 and 11 x64 without .NET.
+Customize all 17 Windows pointers on Windows 10 and 11 x64. Pick a built-in design, import a pack, or try a click effect in the preview before applying it.
 
-[![CursorFlux 4.4.0 with the ION trail, pointer library and motion controls](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[Download v4.5.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.0)
 
-> **CursorFlux 4.4.1** — In Settings, drag the window using any empty part of the title bar.
+## 10 new animated pointers
+
+[![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART and NOVA moving and reacting to clicks](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+In **Motion**, each new pointer has its own click animation. Try SALEM’s paw or NOVA’s starburst, switch to **Flash**, **Ripple** or **Sparks**, or turn clicks off. PIXEL starts with a small flash. Set the duration from 150 to 650 ms and press **Test click**.
+
+## 6 new classic arrows
+
+**Classic** keeps the familiar Windows pointers for text, links and resizing wherever available. The arrow has no trail or click animation by default. You can enable clicks alone and change the accent on EDGE or NOTCH.
+
+[![PURE, INK, SLIM, SOFT, EDGE and NOTCH at 32, 48 and 64 px on light and dark backgrounds](docs/screenshots/classic.png)](docs/screenshots/classic.png)
 
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.4.1-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.5.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
-
-[Download v4.4.1 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
 
+**Already using 4.4.1?** Select **Check for updates** in the title bar.
+
+## Inside CursorFlux
+
+[![CursorFlux 4.5.0 with NOVA selected and the click animation controls visible](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+
 | ORBIT ring and click pulse | Assign CUR and ANI files to 17 pointers | Startup and interface scale |
 | --- | --- | --- |
-| [![ORBIT ring and click pulse](docs/screenshots/orbit.png)](docs/screenshots/orbit.png) | [![Assign CUR and ANI files to 17 pointers](docs/screenshots/import.png)](docs/screenshots/import.png) | [![Startup and interface scale](docs/screenshots/ensettings-125.png)](docs/screenshots/ensettings-125.png) |
+| [![ORBIT ring and click pulse](docs/screenshots/en-orbit.png)](docs/screenshots/en-orbit.png) | [![Assign CUR and ANI files to 17 pointers](docs/screenshots/en-import.png)](docs/screenshots/en-import.png) | [![Startup and interface scale](docs/screenshots/ensettings-125.png)](docs/screenshots/ensettings-125.png) |
 
 ## Features
 
 - Per-monitor 4K/2K scaling (Auto or 100–200%), draggable library scrollbar and a five-second update notice.
-- **ION:** minimalist pointer with a smooth, fading trail and no glow.
-- **ORBIT:** responsive inertial ring with bounded lag, adjustable response and a click pulse.
+- **ION** — minimalist pointer with a smooth, fading trail and no glow.
+- **ORBIT** — responsive inertial ring with bounded lag, adjustable response and a click pulse.
 - All 17 Windows cursor roles, animated loading indicators, live previews on light and dark backgrounds.
-- Detect installed schemes; import `.cur`, `.ani`, ZIP archives and folders.
+- Detect installed schemes and import `.cur`, `.ani`, ZIP archives and folders.
 - Customize colors (including HEX), shapes, size, thickness, smoothing and motion.
 - Independent rendering thread keeps the motion effect responsive during window dragging.
-- Optional startup and persistent cursor selection; restore the original system cursor with one click.
+- Optional startup and persistent cursor selection. Restore the original system cursor with one click.
 
-Static cursor shapes can remain after completely closing CursorFlux if persistence is enabled. The ION trail and ORBIT ring require the application to remain running; enable startup if desired. Closing the studio window normally minimizes to the tray.
+With persistence enabled, static pointers stay in place after you exit. Leave CursorFlux running in the system tray for motion and click effects. Closing the studio window normally minimizes it to the tray.
 
 ## Updates
 
@@ -51,10 +65,10 @@ cargo build --release --locked
 cargo test --release --locked
 ```
 
-- `CursorFluxRust.exe --self-test`: checks cursor files, UI, independent rendering and catalog without changing the active system scheme.
-- `CursorFluxRust.exe --test-live`: temporarily applies ION/ORBIT and restores all 17 Windows entries. Do not run alongside another active instance.
-- `CursorFluxRust.exe --restore`: restores the previous cursor from the saved backup after the application has closed.
+- `CursorFluxRust.exe --self-test` — checks cursor files, UI, independent rendering and catalog without changing the active system scheme.
+- `CursorFluxRust.exe --test-live` — tests ION, ORBIT, SALEM and EDGE, then restores all 17 Windows entries. Do not run alongside another active instance.
+- `CursorFluxRust.exe --restore` — restores the previous cursor from the saved backup after the application has closed.
 
-The implementation is in [Rust/src](Rust/src): `model.rs` (schemes), `art.rs` (CUR/ANI), `overlay.rs` (motion), `studio.rs` (UI), `updater.rs` (updates) and `main.rs` (entry point and tests). The historical C# implementation remains in `legacy-csharp`, not in the default branch.
+The code lives in [Rust/src](Rust/src). See [motion.rs](Rust/src/motion.rs) for animations and [classic.rs](Rust/src/classic.rs) for the native arrows. The original C# implementation is on the `legacy-csharp` branch.
 
 Releases use stable `vX.Y.Z` tags and keep the ZIP and its checksum under `Release/` for the in-app updater, in addition to downloadable GitHub Release assets.

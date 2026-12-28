@@ -3,6 +3,55 @@ pub fn label(text: &str, english: bool) -> &str {
         return text;
     }
     match text {
+        "Живые" => "Motion",
+        "Классика" => "Classic",
+        "Остальные указатели" => "Other pointers",
+        "Стандартная схема Windows" => "Windows default scheme",
+        "Схемы" => "Packs",
+        "Белая стрелка с тонкой каймой" => "White with a fine outline",
+        "Графит со светлым кантом" => "Graphite with a white edge",
+        "Узкая вытянутая стрелка" => "Slender, elongated arrow",
+        "Скруглённые углы и хвост" => "Soft corners and stem",
+        "Светлая стрелка с гранью" => "Light arrow with a facet",
+        "Графит с цветной насечкой" => "Graphite with an accent cut",
+        "ЦВЕТ ДЕТАЛИ" => "ACCENT COLOR",
+        "Цвет по умолчанию" => "Default color",
+        "Без следа" => "None",
+        "Выберите анимацию клика или оставьте её выключенной." => {
+            "Choose a click animation or leave it off."
+        }
+        "Здесь можно добавить эффект только при нажатии." => {
+            "Add a click effect without a trail."
+        }
+        "ФОРМА ДРУГИХ РОЛЕЙ" => "OTHER POINTERS",
+        "Проверить клик" => "Test click",
+        "Оригинал" => "Original",
+        "Клик" => "Click",
+        "Клик, мс" => "Click, ms",
+        "Вспышка" => "Flash",
+        "Волна" => "Ripple",
+        "Искры" => "Sparks",
+        "Пульс" => "Pulse",
+        "Грани" => "Shards",
+        "Захват" => "Lock",
+        "Петли" => "Loops",
+        "Бочка" => "Roll",
+        "Пиксели" => "Pixels",
+        "Лапка" => "Paw",
+        "Рябь" => "Ripples",
+        "Брызги" => "Splash",
+        "Сжатие" => "Snap",
+        "Сияние" => "Starburst",
+        "Стекло и цветные грани" => "Refracted glass",
+        "Подвижная рамка прицела" => "Floating reticle",
+        "Две шёлковые ленты" => "Twin silk ribbons",
+        "Бумажный самолётик" => "Paper plane",
+        "Пиксельная перчатка" => "Pixel glove",
+        "Кот ловит звезду" => "Cat chasing a star",
+        "Карп с гибким хвостом" => "Gliding koi fish",
+        "Упругая капля" => "Elastic droplet",
+        "Двойное остриё" => "Twin points",
+        "След из созвездий" => "Constellation trail",
         "Мои наборы" => "My packs",
         "Экспорт ZIP" => "Export ZIP",
         "⚙ Настройки" => "Settings",
@@ -61,7 +110,7 @@ pub fn label(text: &str, english: bool) -> &str {
         "Схема применена" => "Applied",
         "СХЕМА ПРИМЕНЕНА" => "APPLIED",
         "НАСТРОЙ КУРСОР И ПРИМЕНИ" => "PREVIEW YOUR CHANGES",
-        "След и кольцо работают, пока CursorFlux в трее." => {
+        "Для анимаций оставьте CursorFlux в трее." => {
             "Keep CursorFlux running for motion effects."
         }
         "СВЕТЛЫЙ ФОН" => "LIGHT",
@@ -79,7 +128,7 @@ pub fn label(text: &str, english: bool) -> &str {
         "После выхода вернутся прежние указатели Windows." => {
             "Your previous Windows cursors will return on exit."
         }
-        "При полном выходе след ION и кольцо ORBIT исчезнут. Оставь приложение в трее и включи автозапуск." => {
+        "При полном выходе анимации отключатся. Оставь приложение в трее и включи автозапуск." => {
             "Motion effects stop on exit. Keep CursorFlux in the tray and enable startup to retain them."
         }
         "Сохранение включено: «Применить» меняет схему по умолчанию" => {

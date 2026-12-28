@@ -20,7 +20,7 @@ jobs:
         timeout-minutes: 3
         shell: pwsh
         run: |
-          foreach ($mode in 'system','import','studio','orbit','settings') {
+          foreach ($mode in 'system','import','studio','orbit','settings','pixel','en-nova','edge') {
             $env:CURSORFLUX_PREVIEW_MODE = $mode
             $process = Start-Process (Resolve-Path 'target/release/CursorFluxRust.exe') -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
             if ($process.ExitCode) {

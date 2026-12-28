@@ -1,6 +1,8 @@
 use crate::{
     art,
+    classic::Classic,
     model::{self, Pack, ROLES, Res, STYLES, Settings, pathwide, wide},
+    motion::{ANIMATED, BUILTINS, Click, Kind},
     overlay::{Config, Engine},
 };
 use std::{
@@ -89,8 +91,11 @@ fn hover_id(x: i32, y: i32) -> i32 {
             return 100 + i as i32;
         }
     }
-    if R(40, 275, 228, 163).hit(x, y) {
-        return 200 + (y - 275) / 32;
+    if let Some(i) = (0..BUILTINS).position(|i| tile(i).hit(x, y)) {
+        return 300 + i as i32;
+    }
+    if R(40, 164, 228, 272).hit(x, y) {
+        return 200 + (y - 164) / 34;
     }
     -1
 }
@@ -126,7 +131,55 @@ impl R {
     }
 }
 const PREVIEW: R = R(550, 96, 520, 187);
-const SCROLL_TRACK: R = R(255, 275, 14, 163);
+const ROWS: usize = 8;
+const SCROLL_TRACK: R = R(255, 164, 14, 272);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LibraryTab {
+    Motion,
+    Classic,
+    Installed,
+}
+impl LibraryTab {
+    fn for_pack(i: usize) -> Self {
+        if i < ANIMATED {
+            Self::Motion
+        } else if i < BUILTINS {
+            Self::Classic
+        } else {
+            Self::Installed
+        }
+    }
+    fn indices(self) -> std::ops::Range<usize> {
+        match self {
+            Self::Motion => 0..ANIMATED,
+            Self::Classic => ANIMATED..BUILTINS,
+            Self::Installed => 0..0,
+        }
+    }
+}
+const TABS: [R; 3] = [R(40, 122, 68, 33), R(112, 122, 85, 33), R(201, 122, 67, 33)];
+const TAB_IDS: [LibraryTab; 3] = [
+    LibraryTab::Motion,
+    LibraryTab::Classic,
+    LibraryTab::Installed,
+];
+const RESET_COLOR: R = R(40, 590, 228, 34);
+
+fn tile(i: usize) -> R {
+    if i >= ANIMATED {
+        let n = (i - ANIMATED) as i32;
+        return R(40 + n % 2 * 116, 164 + n / 2 * 92, 111, 86);
+    }
+    R(
+        40 + (i % 2) as i32 * 116,
+        164 + (i / 2) as i32 * 46,
+        111,
+        41,
+    )
+}
+fn row(i: usize) -> R {
+    R(40, 164 + i as i32 * 34, 211, 32)
+}
 const UI_SCALES: [u32; 6] = [0, 100, 125, 150, 175, 200];
 fn scaled(v: i32, pct: u32) -> i32 {
     (v * pct as i32 + 50) / 100
@@ -158,12 +211,12 @@ fn scale_for(request: u32, dpi: u32, work_w: i32, work_h: i32, screen_w: i32) ->
     (if request == 0 { auto } else { request }).min(fit)
 }
 fn scroll_thumb(packs: usize, offset: usize) -> (i32, i32) {
-    let total = packs.saturating_sub(2);
-    let max = total.saturating_sub(5);
+    let total = packs.saturating_sub(BUILTINS);
+    let max = total.saturating_sub(ROWS);
     let h = if max == 0 {
         SCROLL_TRACK.3
     } else {
-        (SCROLL_TRACK.3 * 5 / total as i32).max(28)
+        (SCROLL_TRACK.3 * ROWS as i32 / total as i32).max(28)
     };
     let y = SCROLL_TRACK.1
         + if max == 0 {
@@ -174,7 +227,7 @@ fn scroll_thumb(packs: usize, offset: usize) -> (i32, i32) {
     (y, h)
 }
 fn offset_for_thumb(packs: usize, y: i32, grab: i32) -> usize {
-    let max = packs.saturating_sub(7);
+    let max = packs.saturating_sub(BUILTINS + ROWS);
     let (_, h) = scroll_thumb(packs, 0);
     let travel = SCROLL_TRACK.3 - h;
     if max == 0 || travel <= 0 {
@@ -290,11 +343,11 @@ mod studio_tests {
     }
     #[test]
     fn thumb_roundtrip() {
-        for n in [2usize, 7, 18, 40, 130] {
-            let max = n.saturating_sub(7);
+        for n in [BUILTINS, BUILTINS + ROWS, 22, 40, 130] {
+            let max = n.saturating_sub(BUILTINS + ROWS);
             for i in 0..=max {
                 let (y, h) = scroll_thumb(n, i);
-                assert!(y >= 275 && y + h <= 438);
+                assert!(y >= SCROLL_TRACK.1 && y + h <= SCROLL_TRACK.1 + SCROLL_TRACK.3);
                 let got = offset_for_thumb(n, y + h / 2, h / 2);
                 assert!(got.abs_diff(i) <= 1);
             }
@@ -312,6 +365,7 @@ mod studio_tests {
 }
 
 const SLIDER_SIZE: R = R(378, 618, 158, 24);
+const SLIDER_CLICK: R = R(686, 618, 123, 24);
 const SLIDER_SMOOTH: R = R(686, 618, 123, 24);
 const SLIDER_LENGTH: R = R(378, 656, 158, 24);
 const SLIDER_WIDTH: R = R(686, 656, 123, 24);
@@ -433,7 +487,7 @@ impl Canvas {
                 t.as_ptr(),
                 t.len() as i32 - 1,
                 &mut rect,
-                DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | align,
+                DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX | align,
             );
             GdiFlush();
             let (red, green, blue) = (color & 255, (color >> 8) & 255, (color >> 16) & 255);
@@ -512,6 +566,17 @@ impl Canvas {
             self.text(r, s, 14, if primary { BG } else { TEXT }, true, DT_CENTER);
         }
     }
+    unsafe fn round_ring(&self, x: i32, y: i32, color: u32) {
+        unsafe {
+            let old = SelectObject(self.dc, GetStockObject(NULL_BRUSH));
+            let pen = CreatePen(PS_SOLID, 1, color);
+            let op = SelectObject(self.dc, pen);
+            Ellipse(self.dc, x - 11, y - 11, x + 11, y + 11);
+            SelectObject(self.dc, old);
+            SelectObject(self.dc, op);
+            DeleteObject(pen);
+        }
+    }
     unsafe fn glyph(&self, r: R, s: &Settings, pack: &Pack, key: &str, phase: f32, _bg: u32) {
         unsafe {
             if let Some(path) = pack.paths.get(key) {
@@ -561,12 +626,14 @@ impl Canvas {
                     return;
                 }
             }
-            let image = art::draw(key, r.2 as u32, s, phase);
+            // Render vectors at actual device resolution, including fractional DPI.
+            let side = scaled(r.2, self.scale).max(1);
+            let image = art::draw(key, side as u32, s, phase);
             let data = image.data();
             let mut info: BITMAPINFO = zeroed();
             info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-            info.bmiHeader.biWidth = r.2;
-            info.bmiHeader.biHeight = -r.2;
+            info.bmiHeader.biWidth = side;
+            info.bmiHeader.biHeight = -side;
             info.bmiHeader.biPlanes = 1;
             info.bmiHeader.biBitCount = 32;
             info.bmiHeader.biCompression = BI_RGB;
@@ -593,8 +660,8 @@ impl Canvas {
                     dc,
                     0,
                     0,
-                    r.2,
-                    r.2,
+                    side,
+                    side,
                     BLENDFUNCTION {
                         BlendOp: AC_SRC_OVER as u8,
                         BlendFlags: 0,
@@ -670,6 +737,18 @@ fn draggable_header(x: i32, y: i32, settings: bool) -> bool {
 
 const LIBRARY: R = R(280, 11, 132, 39);
 const EXPORT: R = R(424, 11, 138, 39);
+const SIGNATURE: R = R(494, 575, 93, 32);
+const TRY_CLICK: R = R(803, 101, 149, 28);
+const CLICKS: [Click; 5] = [
+    Click::Original,
+    Click::Flash,
+    Click::Ripple,
+    Click::Sparks,
+    Click::Off,
+];
+fn reaction_rect(i: usize) -> R {
+    R(368 + i as i32 * 97, 695, 92, 32)
+}
 const EFFECTS: [R; 3] = [
     R(593, 575, 78, 32),
     R(677, 575, 78, 32),
@@ -680,6 +759,9 @@ mod profiles;
 use intake::Intake;
 use profiles::{PROFILES, Profiles};
 struct Studio {
+    library_tab: LibraryTab,
+    anchor: bool,
+    preview_click: Option<f32>,
     profiles: Profiles,
     intake: Option<Intake>,
     follow: bool,
@@ -747,6 +829,9 @@ impl Studio {
         let engine = Engine::start(Config::from(&s, active), false);
         Self {
             profiles: Profiles::load(),
+            library_tab: LibraryTab::for_pack(chosen),
+            anchor: false,
+            preview_click: None,
             intake: None,
             follow: true,
             edit: None,
@@ -758,7 +843,7 @@ impl Studio {
             packs,
             chosen,
             role: 0,
-            scroll: chosen.saturating_sub(6),
+            scroll: chosen.saturating_sub(BUILTINS + ROWS - 1),
             scroll_grab: None,
             scale: 100,
             status: if active {
@@ -795,7 +880,7 @@ impl Studio {
                 .position(|p| p.name.to_lowercase().contains(&name.to_lowercase()))
                 .ok_or("Набор не найден")?;
             self.select_pack(i);
-            self.scroll = i.saturating_sub(6);
+            self.scroll = i.saturating_sub(BUILTINS + ROWS - 1);
             return Ok(());
         }
         if self.packs.iter().any(|p| p.name.eq_ignore_ascii_case(name)) {
@@ -908,6 +993,36 @@ impl Studio {
             }
         }
     }
+    fn try_click(&mut self) {
+        self.role = 0;
+        self.paused = None;
+        self.preview_click = Some(self.clock.elapsed().as_secs_f32());
+    }
+    fn reactions(&self) -> impl Iterator<Item = (Click, R, &'static str)> {
+        let custom = self
+            .draft
+            .signature()
+            .map(Kind::reaction)
+            .or_else(|| self.draft.orbit().then_some("Пульс"));
+        CLICKS
+            .into_iter()
+            .enumerate()
+            .filter_map(move |(i, click)| {
+                let label = match click {
+                    Click::Original => custom?,
+                    Click::Flash => "Вспышка",
+                    Click::Ripple => "Волна",
+                    Click::Sparks => "Искры",
+                    Click::Off => "Выкл",
+                };
+                let rect = if custom.is_some() {
+                    reaction_rect(i)
+                } else {
+                    R(368 + (i as i32 - 1) * 121, 695, 116, 32)
+                };
+                Some((click, rect, label))
+            })
+    }
     fn targets(&self) -> Vec<R> {
         let mut v = vec![SETTINGS_BUTTON, UPDATE_BUTTON];
         if self.settings_page {
@@ -921,30 +1036,45 @@ impl Studio {
                 v.push(R(490 + i * 95, 631, 88, 37));
             }
         } else {
-            v.extend([LIBRARY, EXPORT, R(40, 145, 109, 91), R(155, 145, 109, 91)]);
-            for i in 0..5 {
-                if self.scroll + i + 2 < self.packs.len() {
-                    v.push(R(40, 275 + i as i32 * 32, 211, 30))
+            v.extend([LIBRARY, EXPORT]);
+            v.extend(TABS);
+            if self.library_tab == LibraryTab::Installed {
+                for i in 0..ROWS {
+                    if self.scroll + i + BUILTINS < self.packs.len() {
+                        v.push(row(i))
+                    }
                 }
+            } else {
+                v.extend(self.library_tab.indices().map(tile));
             }
             v.extend([R(40, 447, 111, 36), R(156, 447, 112, 36), PREVIEW]);
             for i in 0..17 {
                 v.push(role_rect(i))
             }
             v.extend([R(934, 319, 152, 34)]);
+            if self.draft.kind().is_some() {
+                v.push(SIGNATURE)
+            }
             v.extend(EFFECTS);
+            if self.draft.trail_enabled || self.draft.plain_arrow() {
+                v.extend(self.reactions().map(|(_, r, _)| r));
+                if self.role == 0 && self.draft.reaction() != Click::Off {
+                    v.push(TRY_CLICK);
+                }
+            }
             v.extend([R(872, 618, 214, 31), R(872, 656, 214, 31)]);
             if !ROLES.iter().all(|r| self.pack().paths.contains_key(r.key)) {
-                for i in 0..4 {
-                    v.push(R(40 + i % 2 * 115, 558 + i / 2 * 35, 109, 31));
+                if self.draft.classic().is_some() {
+                    v.push(RESET_COLOR);
+                } else {
+                    for i in 0..4 {
+                        v.push(R(40 + i % 2 * 115, 558 + i / 2 * 35, 109, 31));
+                    }
                 }
                 for i in 0..6 {
                     v.push(R(40 + i * 37, 660, 31, 31));
                 }
                 v.push(R(40, 698, 148, 30));
-            }
-            if self.draft.orbit() && self.draft.trail_enabled {
-                v.push(R(609, 615, 204, 30));
             }
             for r in [
                 SLIDER_SIZE,
@@ -952,6 +1082,7 @@ impl Studio {
                 SLIDER_WIDTH,
                 SLIDER_SMOOTH,
                 SLIDER_RESPONSE,
+                SLIDER_CLICK,
             ] {
                 if self.slider_at(r.0, r.1).is_some()
                     && !v.iter().any(|old| old.0 == r.0 && old.1 == r.1)
@@ -974,7 +1105,14 @@ impl Studio {
         if i >= self.packs.len() {
             return;
         }
+        let same = self.chosen == i;
         self.chosen = i;
+        self.library_tab = LibraryTab::for_pack(i);
+        self.role = 0;
+        self.preview_click = None;
+        self.paused = None;
+        self.motion.clear();
+        let was_kind = self.draft.kind().is_some() || self.draft.classic().is_some();
         self.draft.effect_orbit = None;
         if let Some(mut style) = self.pack().preset.clone() {
             style.english = self.settings.english;
@@ -983,6 +1121,12 @@ impl Studio {
             style.ui_scale = self.settings.ui_scale;
             style.pack_id = self.pack().id.clone();
             style.pack_name = self.pack().name.clone();
+            let mut clicks = self.draft.clicks.clone();
+            clicks.remove(&style.scheme);
+            if let Some(value) = style.clicks.get(&style.scheme) {
+                clicks.insert(style.scheme.clone(), *value);
+            }
+            style.clicks = clicks;
             self.draft = style;
             self.hex = fmt_hex(&self.draft);
             self.hex_edit = false;
@@ -991,9 +1135,26 @@ impl Studio {
         }
         self.draft.pack_id = self.pack().id.clone();
         self.draft.pack_name = self.pack().name.clone();
-        if matches!(self.pack().name.as_str(), "ION" | "ORBIT") {
+        if i < BUILTINS {
             self.draft.scheme = self.pack().name.clone();
-            self.draft.trail_enabled = true;
+            if let Some(classic) = self.draft.classic() {
+                if !same {
+                    self.color(classic.color());
+                }
+                self.draft.trail_enabled = self
+                    .draft
+                    .clicks
+                    .get(&self.draft.scheme)
+                    .is_some_and(|c| *c != Click::Off);
+            } else {
+                if let Some(kind) = self.draft.kind().filter(|_| !same) {
+                    let [_, r, g, b] = kind.accent().to_be_bytes();
+                    self.color([r, g, b]);
+                } else if was_kind && !same {
+                    self.color(COLORS[0]);
+                }
+                self.draft.trail_enabled = true;
+            }
         } else {
             self.draft.scheme = "SYSTEM".into();
             self.draft.trail_enabled = false;
@@ -1002,6 +1163,9 @@ impl Studio {
     }
     fn cycle(&mut self) {
         let k = ROLES[self.role].key;
+        if self.role == 0 && (self.draft.kind().is_some() || self.draft.classic().is_some()) {
+            return;
+        }
         if self.pack().paths.contains_key(k) {
             self.status = "У ФАЙЛА СВОЯ ФОРМА".into();
             return;
@@ -1018,7 +1182,8 @@ impl Studio {
         CURSORS.with(|cache| cache.borrow_mut().clear());
         self.packs = model::catalog();
         self.chosen = self.packs.iter().position(|p| p.name == name).unwrap_or(0);
-        self.scroll = self.chosen.saturating_sub(6);
+        self.library_tab = LibraryTab::for_pack(self.chosen);
+        self.scroll = self.chosen.saturating_sub(BUILTINS + ROWS - 1);
     }
     fn undo(&mut self) {
         self.draft = self.settings.clone();
@@ -1027,17 +1192,27 @@ impl Studio {
             .iter()
             .position(|p| p.name == self.draft.pack_name)
             .unwrap_or(0);
-        self.scroll = self.chosen.saturating_sub(6);
+        self.library_tab = LibraryTab::for_pack(self.chosen);
+        self.scroll = self.chosen.saturating_sub(BUILTINS + ROWS - 1);
         self.hex = fmt_hex(&self.draft);
         self.hex_edit = false;
         self.status = "Изменения отменены".into();
     }
     fn sync_motion(&mut self) {
         self.profiles.refresh(true);
-        self.engine.update(
-            &self.profiles.effective(&self.settings),
-            self.active && !self.profiles.paused,
-        );
+        let mut cfg = self.profiles.effective(&self.settings);
+        let running = self.active && !self.profiles.paused;
+        let need_anchor = running && cfg.signature().is_some_and(Kind::moving_body);
+        if need_anchor != self.anchor {
+            match model::runtime_arrow(need_anchor.then_some(&cfg)) {
+                Ok(()) => self.anchor = need_anchor,
+                Err(e) => {
+                    cfg.trail_enabled = false;
+                    self.status = e.to_string();
+                }
+            }
+        }
+        self.engine.update(&cfg, running);
     }
     fn apply(&mut self) -> Res<()> {
         if self.hex_edit {
@@ -1053,6 +1228,7 @@ impl Studio {
         }
         self.engine.update(&self.settings, false);
         let result = model::apply_with(&next, self.pack(), || next.save());
+        self.anchor = false;
         if result.is_ok() {
             self.settings = next.clone();
             self.draft = next;
@@ -1068,6 +1244,7 @@ impl Studio {
             self.sync_motion();
             return Err(e);
         }
+        self.anchor = false;
         self.active = false;
         if persist {
             self.settings.enabled = false;
@@ -1081,6 +1258,11 @@ impl Studio {
     }
     fn finish_exit(&mut self) {
         self.engine.update(&self.settings, false);
+        if self.active && self.anchor && self.settings.keep_default && !self.force_restore {
+            if let Err(e) = model::runtime_arrow(None) {
+                crate::updater::error_message(&e.to_string());
+            }
+        }
         if self.active
             && model::should_restore_on_exit(self.settings.keep_default, self.force_restore)
         {
@@ -1290,114 +1472,121 @@ impl Studio {
                 self.draw_settings(c);
                 return;
             }
-            // Sidebar: curated motion profiles first, installed schemes underneath.
+            // Keep the entire built-in collection reachable without scrolling.
             c.round(R(24, 80, 260, 660), 18, PANEL, STROKE);
             c.text(R(40, 91, 224, 33), "Библиотека", 21, TEXT, true, DT_LEFT);
-            c.text(
-                R(40, 120, 224, 19),
-                "ЭФФЕКТЫ ДВИЖЕНИЯ",
-                11,
-                MUTED,
-                true,
-                DT_LEFT,
-            );
-            for (i, (name, subtitle, color)) in [
-                ("ION", "Мягкий след", ACC),
-                ("ORBIT", "Инерция", rgb(184, 143, 255)),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let r = R(40 + i as i32 * 115, 145, 109, 91);
-                let sel = self.chosen == i;
-                let bg = if sel {
-                    if i == 0 { SELECT } else { rgb(42, 34, 65) }
-                } else {
-                    rgb(27, 32, 43)
-                };
-                c.round(r, 12, bg, if sel { color } else { bg });
-                if i == 0 {
-                    c.line(r.0 + 15, r.1 + 32, r.0 + 35, r.1 + 25, rgb(26, 104, 97), 2);
-                    c.line(r.0 + 33, r.1 + 25, r.0 + 55, r.1 + 19, color, 2);
-                    c.ellipse(R(r.0 + 52, r.1 + 16, 6, 6), color, color);
-                } else {
-                    let old = SelectObject(c.dc, GetStockObject(NULL_BRUSH));
-                    let pen = CreatePen(PS_SOLID, 1, color);
-                    let op = SelectObject(c.dc, pen);
-                    Ellipse(c.dc, r.0 + 26, r.1 + 12, r.0 + 59, r.1 + 45);
-                    SelectObject(c.dc, old);
-                    SelectObject(c.dc, op);
-                    DeleteObject(pen);
-                    c.ellipse(R(r.0 + 49, r.1 + 23, 6, 6), color, color);
-                }
-                c.text(
-                    R(r.0 + 12, r.1 + 45, r.2 - 20, 21),
-                    name,
-                    19,
-                    if sel { color } else { TEXT },
-                    true,
-                    DT_LEFT,
-                );
-                c.text(
-                    R(r.0 + 12, r.1 + 67, r.2 - 16, 16),
-                    subtitle,
-                    11,
-                    MUTED,
+            for (i, r) in TABS.iter().enumerate() {
+                c.button(
+                    *r,
+                    ["Живые", "Классика", "Схемы"][i],
+                    self.library_tab == TAB_IDS[i],
                     false,
-                    DT_LEFT,
+                    r.hit(self.hover.0, self.hover.1),
                 );
             }
-            c.text(
-                R(40, 247, 202, 25),
-                "УСТАНОВЛЕННЫЕ",
-                11,
-                MUTED,
-                true,
-                DT_LEFT,
-            );
-            c.text(
-                R(242, 247, 25, 25),
-                &self.packs.len().saturating_sub(2).to_string(),
-                11,
-                MUTED,
-                false,
-                DT_RIGHT,
-            );
-            let list = R(40, 275, 228, 163);
-            for row in 0..5 {
-                let i = self.scroll + row + 2;
-                if i >= self.packs.len() {
-                    break;
+            if self.library_tab == LibraryTab::Classic {
+                for i in self.library_tab.indices() {
+                    let style = crate::classic::ALL[i - ANIMATED];
+                    let r = tile(i);
+                    let active = self.chosen == i;
+                    let bg = if active {
+                        SELECT
+                    } else if r.hit(self.hover.0, self.hover.1) {
+                        STROKE
+                    } else {
+                        TILE
+                    };
+                    c.round(r, 11, bg, if active { ACC } else { bg });
+                    let sample = style.settings();
+                    let light = rgb(227, 232, 241);
+                    let dark = rgb(15, 19, 27);
+                    for (x, color) in [(r.0 + 6, light), (r.0 + 57, dark)] {
+                        c.round(R(x, r.1 + 6, 48, 48), 7, color, color);
+                        c.glyph(
+                            R(x + 12, r.1 + 13, 42, 42),
+                            &sample,
+                            &self.packs[i],
+                            "Arrow",
+                            0.,
+                            color,
+                        );
+                    }
+                    c.text(
+                        R(r.0, r.1 + 55, r.2, 28),
+                        style.name(),
+                        13,
+                        if active { ACC } else { TEXT },
+                        true,
+                        DT_CENTER,
+                    );
                 }
-                let y = list.1 + row as i32 * 32;
-                let rect = R(list.0, y, list.2 - 17, 30);
-                let active = i == self.chosen;
-                if active {
-                    c.round(rect, 8, SELECT, SELECT);
-                    c.line(rect.0 + 1, y + 5, rect.0 + 1, y + 25, ACC, 2);
-                } else if rect.hit(self.hover.0, self.hover.1) {
-                    c.round(rect, 8, TILE, TILE);
+            } else if self.library_tab == LibraryTab::Motion {
+                for (i, pack) in self.packs.iter().take(ANIMATED).enumerate() {
+                    let r = tile(i);
+                    let selected = i == self.chosen;
+                    let hovered = r.hit(self.hover.0, self.hover.1);
+                    let style = Kind::from(&pack.name);
+                    let accent =
+                        style.map_or(if i == 0 { 0x48e0d0 } else { 0xb68fff }, Kind::accent);
+                    let [_, red, green, blue] = accent.to_be_bytes();
+                    let col = rgb(red, green, blue);
+                    let bg = if selected {
+                        SELECT
+                    } else if hovered {
+                        STROKE
+                    } else {
+                        TILE
+                    };
+                    c.round(r, 10, bg, if selected { col } else { bg });
+                    let icon = Settings {
+                        scheme: pack.name.clone(),
+                        accent: (accent | 0xff000000) as i32,
+                        ..Default::default()
+                    };
+                    c.glyph(R(r.0 + 5, r.1 + 6, 29, 29), &icon, pack, "Arrow", 0., bg);
+                    if i == 1 {
+                        c.round_ring(r.0 + 19, r.1 + 20, col);
+                    }
+                    c.text(
+                        R(r.0 + 38, r.1, 71, r.3),
+                        &pack.name,
+                        13,
+                        if selected { col } else { TEXT },
+                        true,
+                        DT_LEFT,
+                    );
                 }
-                let p = &self.packs[i];
-                c.text(
-                    R(rect.0 + 9, y, rect.2 - 14, 30),
-                    &p.name,
-                    13,
-                    if active { ACC } else { TEXT },
-                    active,
-                    DT_LEFT,
-                );
-            }
-            if self.packs.len() > 7 {
-                let (y, h) = scroll_thumb(self.packs.len(), self.scroll);
-                c.round(R(260, 275, 7, 163), 7, STROKE, STROKE);
-                let color =
-                    if self.scroll_grab.is_some() || SCROLL_TRACK.hit(self.hover.0, self.hover.1) {
+            } else {
+                for n in 0..ROWS {
+                    let i = BUILTINS + self.scroll + n;
+                    let Some(pack) = self.packs.get(i) else { break };
+                    let r = row(n);
+                    let active = i == self.chosen;
+                    if active || r.hit(self.hover.0, self.hover.1) {
+                        let color = if active { SELECT } else { TILE };
+                        c.round(r, 8, color, color);
+                    }
+                    c.text(
+                        R(r.0 + 8, r.1, r.2 - 12, r.3),
+                        &pack.name,
+                        13,
+                        if active { ACC } else { TEXT },
+                        active,
+                        DT_LEFT,
+                    );
+                }
+                if self.packs.len() > BUILTINS + ROWS {
+                    let (y, h) = scroll_thumb(self.packs.len(), self.scroll);
+                    c.round(R(260, SCROLL_TRACK.1, 7, SCROLL_TRACK.3), 7, STROKE, STROKE);
+                    let color = if self.scroll_grab.is_some()
+                        || SCROLL_TRACK.hit(self.hover.0, self.hover.1)
+                    {
                         ACC
                     } else {
                         MUTED
                     };
-                c.round(R(257, y, 12, h), 9, color, color);
+                    c.round(R(257, y, 12, h), 9, color, color);
+                }
             }
             c.button(
                 R(40, 447, 111, 36),
@@ -1457,21 +1646,69 @@ impl Studio {
                     DT_LEFT,
                 );
             } else {
-                c.text(R(40, 530, 228, 24), "ФОРМА", 11, MUTED, true, DT_LEFT);
-                for (i, t) in STYLES.iter().enumerate() {
-                    let r = R(
-                        40 + (i % 2) as i32 * 115,
-                        558 + (i / 2) as i32 * 35,
-                        109,
-                        31,
+                if self.draft.classic().is_some() {
+                    c.text(
+                        R(40, 530, 228, 28),
+                        "Остальные указатели",
+                        14,
+                        TEXT,
+                        true,
+                        DT_LEFT,
                     );
-                    let chosen = self.draft.shape == *t;
-                    let color = if chosen { ACC } else { MUTED };
-                    let bg = if chosen { SELECT } else { PANEL };
-                    c.round(r, 7, bg, if chosen { ACC } else { STROKE });
-                    c.text(r, t, 13, color, chosen, DT_CENTER);
+                    c.text(
+                        R(40, 557, 228, 24),
+                        "Стандартная схема Windows",
+                        13,
+                        MUTED,
+                        false,
+                        DT_LEFT,
+                    );
+                    c.button(
+                        RESET_COLOR,
+                        "Цвет по умолчанию",
+                        false,
+                        false,
+                        RESET_COLOR.hit(self.hover.0, self.hover.1),
+                    );
+                } else {
+                    c.text(
+                        R(40, 530, 228, 24),
+                        if self.draft.kind().is_some() {
+                            "ФОРМА ДРУГИХ РОЛЕЙ"
+                        } else {
+                            "ФОРМА"
+                        },
+                        11,
+                        MUTED,
+                        true,
+                        DT_LEFT,
+                    );
+                    for (i, t) in STYLES.iter().enumerate() {
+                        let r = R(
+                            40 + (i % 2) as i32 * 115,
+                            558 + (i / 2) as i32 * 35,
+                            109,
+                            31,
+                        );
+                        let chosen = self.draft.shape == *t;
+                        let color = if chosen { ACC } else { MUTED };
+                        let bg = if chosen { SELECT } else { PANEL };
+                        c.round(r, 7, bg, if chosen { ACC } else { STROKE });
+                        c.text(r, t, 13, color, chosen, DT_CENTER);
+                    }
                 }
-                c.text(R(40, 635, 228, 19), "ЦВЕТ", 11, MUTED, true, DT_LEFT);
+                c.text(
+                    R(40, 635, 228, 19),
+                    if self.draft.classic().is_some_and(Classic::accent_only) {
+                        "ЦВЕТ ДЕТАЛИ"
+                    } else {
+                        "ЦВЕТ"
+                    },
+                    11,
+                    MUTED,
+                    true,
+                    DT_LEFT,
+                );
                 for i in 0..6 {
                     let color = COLORS[i];
                     let chosen = self.draft.rgb() == color;
@@ -1513,7 +1750,11 @@ impl Studio {
                 32
             };
             c.text(R(322, 118, 217, 46), name, name_size, TEXT, true, DT_LEFT);
-            let desc = if self.draft.scheme == "ORBIT" {
+            let desc = if let Some(k) = self.draft.classic() {
+                k.caption()
+            } else if let Some(k) = self.draft.kind() {
+                k.description()
+            } else if self.draft.scheme == "ORBIT" {
                 "Точка + инерционное кольцо"
             } else if self.draft.scheme == "ION" {
                 "Минималистичная стрелка"
@@ -1575,7 +1816,9 @@ impl Studio {
                 false,
                 DT_LEFT,
             );
-            if !self.pack().paths.contains_key(ROLES[self.role].key) {
+            if !(self.role == 0 && (self.draft.kind().is_some() || self.draft.classic().is_some()))
+                && !self.pack().paths.contains_key(ROLES[self.role].key)
+            {
                 c.button(R(800, 319, 128, 34), "Форма", false, false, false);
             }
             c.button(R(934, 319, 152, 34), "Импорт в роль", false, false, false);
@@ -1612,9 +1855,21 @@ impl Studio {
                 c.text(
                     R(rect.0 + 43, rect.1 + 27, rect.2 - 44, 19),
                     if self.pack().paths.contains_key(r.key) {
-                        "Файл"
+                        if self.pack().kind == "КЛАССИКА" {
+                            "Windows"
+                        } else {
+                            "Файл"
+                        }
                     } else {
-                        self.draft.style(r.key)
+                        if i == 0 {
+                            self.draft
+                                .classic()
+                                .map(Classic::name)
+                                .or_else(|| self.draft.kind().map(Kind::name))
+                                .unwrap_or_else(|| self.draft.style(r.key))
+                        } else {
+                            self.draft.style(r.key)
+                        }
                     },
                     11,
                     MUTED,
@@ -1631,41 +1886,62 @@ impl Studio {
                 true,
                 DT_LEFT,
             );
-            c.text(
-                R(300, 694, 545, 32),
-                if self.draft != self.settings {
-                    "Esc  ·  Вернуться к сохранённым настройкам"
-                } else if fixed {
-                    "Выберите указатель для просмотра на двух фонах"
-                } else {
-                    "Двойной щелчок по указателю меняет его форму"
-                },
-                13,
-                MUTED,
-                false,
-                DT_LEFT,
-            );
+            let signature = self.draft.signature();
+            if self.draft.kind().is_some() {
+                c.button(
+                    SIGNATURE,
+                    "Оригинал",
+                    signature.is_some(),
+                    false,
+                    SIGNATURE.hit(self.hover.0, self.hover.1),
+                );
+            }
+            if self.draft.trail_enabled || self.draft.plain_arrow() {
+                c.text(R(300, 695, 65, 32), "Клик", 14, TEXT, true, DT_LEFT);
+                for (choice, r, label) in self.reactions() {
+                    c.button(
+                        r,
+                        label,
+                        self.draft.reaction() == choice,
+                        false,
+                        r.hit(self.hover.0, self.hover.1),
+                    );
+                }
+            }
             let orbit = self.draft.orbit();
             for (i, r) in EFFECTS.iter().enumerate() {
                 c.button(
                     *r,
-                    ["Выкл", "След", "Кольцо"][i],
-                    i == if !self.draft.trail_enabled {
-                        0
-                    } else if orbit {
-                        2
-                    } else {
-                        1
-                    },
+                    [
+                        if self.draft.classic().is_some() {
+                            "Без следа"
+                        } else {
+                            "Выкл"
+                        },
+                        "След",
+                        "Кольцо",
+                    ][i],
+                    signature.is_none()
+                        && i == if !self.draft.trail_enabled || self.draft.plain_arrow() {
+                            0
+                        } else if orbit {
+                            2
+                        } else {
+                            1
+                        },
                     false,
                     r.hit(self.hover.0, self.hover.1),
                 );
             }
-            let effect = self.draft.trail_enabled;
+            let effect = self.draft.trail_enabled && !self.draft.plain_arrow();
             if !effect {
                 c.text(
                     R(300, 655, 550, 25),
-                    "Включите эффект, чтобы настроить движение",
+                    if self.draft.plain_arrow() {
+                        "Здесь можно добавить эффект только при нажатии."
+                    } else {
+                        "Включите эффект, чтобы настроить движение"
+                    },
                     14,
                     MUTED,
                     false,
@@ -1691,7 +1967,7 @@ impl Studio {
                     DT_LEFT,
                 );
             }
-            if effect && !orbit {
+            if effect && !orbit && signature.is_none() {
                 c.slider(
                     SLIDER_SMOOTH,
                     "Сглаж.",
@@ -1709,7 +1985,29 @@ impl Studio {
                     &self.draft.trail_milliseconds.to_string(),
                 );
             }
-            if effect {
+            if signature.is_some() || self.draft.plain_arrow() {
+                if self.slider_at(SLIDER_LENGTH.0, SLIDER_LENGTH.1).is_some() {
+                    c.slider(
+                        SLIDER_LENGTH,
+                        "След, мс",
+                        self.draft.trail_milliseconds as f32,
+                        70.,
+                        330.,
+                        &self.draft.trail_milliseconds.to_string(),
+                    );
+                }
+                if self.draft.reaction() != Click::Off {
+                    c.slider(
+                        SLIDER_CLICK,
+                        "Клик, мс",
+                        self.draft.click_ms as f32,
+                        150.,
+                        650.,
+                        &self.draft.click_ms.to_string(),
+                    );
+                }
+            }
+            if effect && self.slider_at(SLIDER_WIDTH.0, SLIDER_WIDTH.1).is_some() {
                 c.slider(
                     SLIDER_WIDTH,
                     "Толщина",
@@ -1751,19 +2049,6 @@ impl Studio {
                 false,
                 false,
             );
-            if effect && orbit {
-                c.button(
-                    R(609, 615, 204, 30),
-                    if self.draft.click_pulse {
-                        "Пульс ORBIT: вкл"
-                    } else {
-                        "Пульс ORBIT: выкл"
-                    },
-                    self.draft.click_pulse,
-                    false,
-                    false,
-                );
-            }
             if self.draft != self.settings {
                 c.button(
                     R(872, 696, 214, 31),
@@ -1799,10 +2084,10 @@ impl Studio {
             );
             c.text(
                 R(300, 792, 443, 19),
-                if self.draft.scheme == "SYSTEM" {
+                if self.draft.scheme == "SYSTEM" || !self.draft.trail_enabled {
                     "Изменения вступят в силу после применения."
                 } else {
-                    "След и кольцо работают, пока CursorFlux в трее."
+                    "Для анимаций оставьте CursorFlux в трее."
                 },
                 11,
                 MUTED,
@@ -1874,7 +2159,7 @@ impl Studio {
                 false,
                 DT_LEFT,
             );
-            c.text(R(46,279,990,29),"При полном выходе след ION и кольцо ORBIT исчезнут. Оставь приложение в трее и включи автозапуск.",14,MUTED,false,DT_LEFT);
+            c.text(R(46,279,990,29),"При полном выходе анимации отключатся. Оставь приложение в трее и включи автозапуск.",14,MUTED,false,DT_LEFT);
             c.text(
                 R(46, 327, 645, 30),
                 if self.settings.keep_default {
@@ -2045,11 +2330,23 @@ impl Studio {
                 false,
                 DT_RIGHT,
             );
+            if self.role == 0 && self.draft.reaction() != Click::Off {
+                c.button(
+                    TRY_CLICK,
+                    "Проверить клик",
+                    false,
+                    false,
+                    TRY_CLICK.hit(self.hover.0, self.hover.1),
+                );
+            }
             let t = self
                 .paused
                 .unwrap_or_else(|| self.clock.elapsed().as_secs_f32());
             // Any installed/imported scheme and every role receive two actual, contrast-safe cursor samples.
-            if self.role != 0 || (self.draft.scheme == "SYSTEM" && !self.draft.trail_enabled) {
+            if self.role != 0
+                || self.draft.plain_arrow()
+                || (self.draft.scheme == "SYSTEM" && !self.draft.trail_enabled)
+            {
                 let light = rgb(223, 230, 239);
                 let dark = rgb(19, 27, 39);
                 c.round(
@@ -2084,6 +2381,51 @@ impl Studio {
                 let dx = (35. * (t * 1.6).sin()) as i32;
                 let dy = (13. * (t * 3.).sin()) as i32;
                 for (center, bg) in [(PREVIEW.0 + 136, light), (PREVIEW.0 + 384, dark)] {
+                    if self.role == 0 && self.draft.plain_arrow() {
+                        let pos = |n: f32| {
+                            if let Some(last) = self.motion.last().filter(|last| t - last.0 < 0.7) {
+                                let sample =
+                                    self.motion.iter().rev().find(|p| p.0 <= n).unwrap_or(last);
+                                let dx =
+                                    ((sample.1 - PREVIEW.0 as f32) / PREVIEW.2 as f32 - 0.5) * 176.;
+                                let dy = (sample.2 - PREVIEW.1 as f32 - 104.) * 0.49;
+                                return (center as f32 - 9. + dx, PREVIEW.1 as f32 + 90. + dy);
+                            }
+                            (
+                                center as f32 - 9. + 35. * (n * 1.6).sin(),
+                                PREVIEW.1 as f32 + 90. + 13. * (n * 3.).sin(),
+                            )
+                        };
+                        if self.draft.reaction() != Click::Off {
+                            let saved = SaveDC(c.dc);
+                            IntersectClipRect(
+                                c.dc,
+                                center - 114,
+                                PREVIEW.1 + 40,
+                                center + 114,
+                                PREVIEW.1 + 166,
+                            );
+                            crate::overlay::preview(
+                                c.dc,
+                                t,
+                                pos,
+                                Config::from(&self.draft, true),
+                                self.preview_click,
+                            );
+                            RestoreDC(c.dc, saved);
+                        }
+                        let (x, y) = pos(t);
+                        let (hx, hy) = art::hot("Arrow", 32, &self.draft);
+                        c.glyph(
+                            R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
+                            &self.draft,
+                            self.pack(),
+                            role,
+                            phase,
+                            bg,
+                        );
+                        continue;
+                    }
                     c.glyph(
                         R(center - 24 + dx, PREVIEW.1 + 89 + dy, 48, 48),
                         &self.draft,
@@ -2122,30 +2464,53 @@ impl Studio {
             };
             let (x, y) = pos(t);
             if self.draft.trail_enabled {
-                crate::overlay::preview(c.dc, t, pos, Config::from(&self.draft, true));
+                crate::overlay::preview(
+                    c.dc,
+                    t,
+                    pos,
+                    Config::from(&self.draft, true),
+                    self.preview_click,
+                );
             }
-            let (hx, hy) = self
-                .pack()
-                .paths
-                .get("Arrow")
-                .and_then(|path| {
-                    CURSORS.with(|cache| {
-                        cache
-                            .borrow_mut()
-                            .entry(path.clone())
-                            .or_insert_with(|| CursorImage::load(path))
-                            .hotspot
+            if self.draft.signature().is_some_and(Kind::moving_body) {
+                let dot = Settings {
+                    scheme: "ORBIT".into(),
+                    accent: self.draft.accent,
+                    pointer_size: self.draft.pointer_size,
+                    ..Default::default()
+                };
+                c.glyph(
+                    R(x as i32 - 16, y as i32 - 16, 32, 32),
+                    &dot,
+                    &self.packs[1],
+                    "Arrow",
+                    0.,
+                    deep,
+                );
+            } else {
+                let (hx, hy) = self
+                    .pack()
+                    .paths
+                    .get("Arrow")
+                    .and_then(|path| {
+                        CURSORS.with(|cache| {
+                            cache
+                                .borrow_mut()
+                                .entry(path.clone())
+                                .or_insert_with(|| CursorImage::load(path))
+                                .hotspot
+                        })
                     })
-                })
-                .unwrap_or_else(|| art::hot("Arrow", 32, &self.draft));
-            c.glyph(
-                R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
-                &self.draft,
-                self.pack(),
-                "Arrow",
-                t * 360.,
-                deep,
-            );
+                    .unwrap_or_else(|| art::hot("Arrow", 32, &self.draft));
+                c.glyph(
+                    R(x as i32 - hx as i32, y as i32 - hy as i32, 32, 32),
+                    &self.draft,
+                    self.pack(),
+                    "Arrow",
+                    t * 360.,
+                    deep,
+                );
+            }
             if self.paused.is_some() {
                 let (x, y) = (x as i32, y as i32);
                 for sign in [-1, 1] {
@@ -2164,6 +2529,7 @@ impl Studio {
             SLIDER_LENGTH,
             SLIDER_WIDTH,
             SLIDER_RESPONSE,
+            SLIDER_CLICK,
         ]
         .iter()
         .enumerate()
@@ -2171,9 +2537,34 @@ impl Studio {
             r.hit(x, y)
                 && match i {
                     0 => !ROLES.iter().all(|r| self.pack().paths.contains_key(r.key)),
-                    1 | 2 => self.draft.trail_enabled && !self.draft.orbit(),
+                    1 => {
+                        self.draft.trail_enabled
+                            && !self.draft.plain_arrow()
+                            && !self.draft.orbit()
+                            && self.draft.signature().is_none()
+                    }
+                    2 => {
+                        self.draft.trail_enabled
+                            && !self.draft.plain_arrow()
+                            && !self.draft.orbit()
+                            && !matches!(
+                                self.draft.signature(),
+                                Some(Kind::Focus | Kind::Prism | Kind::Salem | Kind::Koi)
+                            )
+                    }
+                    3 => {
+                        self.draft.trail_enabled
+                            && !self.draft.plain_arrow()
+                            && !matches!(
+                                self.draft.signature(),
+                                Some(Kind::Glider | Kind::Salem | Kind::Slime)
+                            )
+                    }
                     4 => self.draft.trail_enabled && self.draft.orbit(),
-                    _ => self.draft.trail_enabled,
+                    _ => {
+                        (self.draft.signature().is_some() || self.draft.plain_arrow())
+                            && self.draft.reaction() != Click::Off
+                    }
                 }
         })
         .map(|(i, _)| i as u8)
@@ -2185,6 +2576,7 @@ impl Studio {
             SLIDER_LENGTH,
             SLIDER_WIDTH,
             SLIDER_RESPONSE,
+            SLIDER_CLICK,
         ][i as usize];
         let v = ((x - r.0) as f32 / r.2 as f32).clamp(0., 1.);
         match i {
@@ -2192,6 +2584,7 @@ impl Studio {
             1 => self.draft.smoothness = (1. + 3. * v).round() as u32,
             2 => self.draft.trail_milliseconds = (70. + 260. * v).round() as u32,
             3 => self.draft.trail_width = ((1.2 + 3.8 * v) * 10.).round() / 10.,
+            5 => self.draft.click_ms = 150 + (v * 50.).round() as u32 * 10,
             _ => self.draft.orbit_response = (12. + 53. * v).round() as u32,
         }
     }
@@ -2252,9 +2645,41 @@ impl Studio {
                     }
                     return;
                 }
+                if self.draft.trail_enabled || self.draft.plain_arrow() {
+                    let choice = self
+                        .reactions()
+                        .find(|(_, r, _)| r.hit(x, y))
+                        .map(|(choice, _, _)| choice);
+                    if let Some(choice) = choice {
+                        self.draft.clicks.insert(self.draft.scheme.clone(), choice);
+                        if self.draft.plain_arrow() {
+                            self.draft.trail_enabled = choice != Click::Off;
+                        }
+                        self.try_click();
+                        return;
+                    }
+                    if self.role == 0 && self.draft.reaction() != Click::Off && TRY_CLICK.hit(x, y)
+                    {
+                        self.try_click();
+                        return;
+                    }
+                }
+                if self.draft.kind().is_some() && SIGNATURE.hit(x, y) {
+                    self.draft.effect_orbit = None;
+                    self.draft.trail_enabled = true;
+                    self.try_click();
+                    return;
+                }
                 if let Some(i) = EFFECTS.iter().position(|r| r.hit(x, y)) {
                     self.draft.trail_enabled = i != 0;
-                    if i != 0 {
+                    if i == 0 && self.draft.classic().is_some() {
+                        self.draft.effect_orbit = None;
+                        self.draft.trail_enabled = self
+                            .draft
+                            .clicks
+                            .get(&self.draft.scheme)
+                            .is_some_and(|c| *c != Click::Off);
+                    } else if i != 0 {
                         self.draft.effect_orbit = Some(i == 2);
                     }
                     return;
@@ -2374,15 +2799,18 @@ impl Studio {
                 self.slide(i, x);
                 return;
             }
-            if r(40, 145, 109, 91) {
-                self.select_pack(0);
+            if let Some(i) = TABS.iter().position(|r| r.hit(x, y)) {
+                self.library_tab = TAB_IDS[i];
                 return;
             }
-            if r(155, 145, 109, 91) {
-                self.select_pack(1);
+            if let Some(i) = self.library_tab.indices().find(|&i| tile(i).hit(x, y)) {
+                self.select_pack(i);
                 return;
             }
-            if SCROLL_TRACK.hit(x, y) && self.packs.len() > 7 {
+            if self.library_tab == LibraryTab::Installed
+                && SCROLL_TRACK.hit(x, y)
+                && self.packs.len() > BUILTINS + ROWS
+            {
                 let (top, h) = scroll_thumb(self.packs.len(), self.scroll);
                 let grab = if y >= top && y < top + h {
                     y - top
@@ -2394,8 +2822,10 @@ impl Studio {
                 self.scroll = offset_for_thumb(self.packs.len(), y, grab);
                 return;
             }
-            if r(40, 275, 211, 160) {
-                self.select_pack(self.scroll + 2 + ((y - 275) / 32) as usize);
+            if self.library_tab == LibraryTab::Installed
+                && let Some(i) = (0..ROWS).find(|&i| row(i).hit(x, y))
+            {
+                self.select_pack(self.scroll + BUILTINS + i);
                 return;
             }
             if r(40, 447, 111, 36) {
@@ -2412,16 +2842,23 @@ impl Studio {
                 self.status = "КАТАЛОГ ОБНОВЛЁН".into();
                 return;
             }
-            for (i, t) in STYLES.iter().enumerate() {
-                if r(
-                    40 + (i % 2) as i32 * 115,
-                    558 + (i / 2) as i32 * 35,
-                    109,
-                    31,
-                ) {
-                    self.draft.shape = t.to_string();
-                    self.draft.overrides.clear();
+            if let Some(style) = self.draft.classic() {
+                if RESET_COLOR.hit(x, y) {
+                    self.color(style.color());
                     return;
+                }
+            } else {
+                for (i, t) in STYLES.iter().enumerate() {
+                    if r(
+                        40 + (i % 2) as i32 * 115,
+                        558 + (i / 2) as i32 * 35,
+                        109,
+                        31,
+                    ) {
+                        self.draft.shape = t.to_string();
+                        self.draft.overrides.clear();
+                        return;
+                    }
                 }
             }
             for i in 0..6 {
@@ -2457,10 +2894,6 @@ impl Studio {
             }
             if r(872, 656, 214, 31) {
                 self.draft.suspend_fullscreen = !self.draft.suspend_fullscreen;
-                return;
-            }
-            if r(609, 615, 204, 30) && self.draft.trail_enabled && self.draft.orbit() {
-                self.draft.click_pulse = !self.draft.click_pulse;
                 return;
             }
             if r(24, 766, 260, 49) {
@@ -3044,10 +3477,11 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     let mut pt = POINT { x, y };
                     ScreenToClient(hwnd, &mut pt);
                     if !s.settings_page
-                        && R(40, 275, 228, 163).hit(logical(pt.x, s.scale), logical(pt.y, s.scale))
+                        && s.library_tab == LibraryTab::Installed
+                        && R(40, 164, 228, 272).hit(logical(pt.x, s.scale), logical(pt.y, s.scale))
                     {
                         let delta = ((wp >> 16) as u16) as i16;
-                        let max = s.packs.len().saturating_sub(7);
+                        let max = s.packs.len().saturating_sub(BUILTINS + ROWS);
                         s.scroll = if delta > 0 {
                             s.scroll.saturating_sub(2)
                         } else {
@@ -3107,6 +3541,10 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                                 3 => {
                                     d.trail_width =
                                         (d.trail_width + dir as f32 * 0.1).clamp(1.2, 5.)
+                                }
+                                5 => {
+                                    d.click_ms =
+                                        (d.click_ms as i32 + dir * 10).clamp(150, 650) as u32
                                 }
                                 _ => {
                                     d.orbit_response =
@@ -3285,7 +3723,7 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                             {
                                 s.undo();
                                 s.select_pack(choice as usize - 100);
-                                s.scroll = s.chosen.saturating_sub(6);
+                                s.scroll = s.chosen.saturating_sub(BUILTINS + ROWS - 1);
                                 if let Err(e) = s.apply() {
                                     s.error(hwnd, e)
                                 }
@@ -3584,7 +4022,49 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                     if !can_move || header_hit(490) != HTCLIENT as LRESULT {
                         return Err("Settings title bar hit test failed".into());
                     }
-                    if pack_count > 7 {
+                    let click = |r: R| {
+                        let lp = coord(scaled(r.0 + r.2 / 2, pct), scaled(r.1 + r.3 / 2, pct));
+                        SendMessageW(hwnd, WM_LBUTTONDOWN, 1, lp);
+                        SendMessageW(hwnd, WM_LBUTTONUP, 0, lp);
+                    };
+                    click(TABS[0]);
+                    for (n, kind) in crate::motion::STYLES.into_iter().enumerate() {
+                        click(tile(n + 2));
+                        for (i, choice) in CLICKS.into_iter().enumerate() {
+                            click(reaction_rect(i));
+                            if !STATE.with(|s| {
+                                let state = s.borrow();
+                                let ui = state.as_ref().unwrap();
+                                ui.draft.signature() == Some(kind)
+                                    && ui.draft.reaction() == choice
+                                    && !ui.settings.enabled
+                            }) {
+                                return Err(format!("Preview selection {kind:?}/{choice:?} failed").into());
+                            }
+                        }
+                    }
+                    click(TABS[1]);
+                    for (i, kind) in crate::classic::ALL.into_iter().enumerate() {
+                        click(tile(i + ANIMATED));
+                        if !STATE.with(|s| {
+                            let state = s.borrow();
+                            let draft = &state.as_ref().unwrap().draft;
+                            draft.classic() == Some(kind) && !draft.trail_enabled && draft.plain_arrow()
+                        }) {
+                            return Err(format!("Classic selection {kind:?} failed").into());
+                        }
+                        click(R(368,695,116,32));
+                        if !STATE.with(|s| {
+                            let state = s.borrow();
+                            let cfg = Config::from(&state.as_ref().unwrap().draft, true);
+                            cfg.still && cfg.enabled && cfg.reaction == Click::Flash
+                        }) {
+                            return Err("Click without trail failed".into());
+                        }
+                        click(R(731,695,116,32));
+                    }
+                    click(TABS[2]);
+                    if pack_count > BUILTINS + ROWS {
                         STATE.with(|s| s.borrow_mut().as_mut().unwrap().scroll = 0);
                         let (top, h) = scroll_thumb(pack_count, 0);
                         let x = scaled(261, pct);
@@ -3595,26 +4075,26 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         let ok = STATE.with(|s| {
                             let s = s.borrow();
                             let s = s.as_ref().unwrap();
-                            s.scroll == pack_count - 7 && s.scroll_grab.is_none()
+                            s.scroll == pack_count - BUILTINS - ROWS && s.scroll_grab.is_none()
                         });
                         if !ok {
                             return Err("Scrollbar drag did not reach end".into());
                         }
-                        let (bottom, h) = scroll_thumb(pack_count, pack_count - 7);
+                        let (bottom, h) = scroll_thumb(pack_count, pack_count - BUILTINS - ROWS);
                         SendMessageW(
                             hwnd,
                             WM_LBUTTONDOWN,
                             1,
                             coord(x, scaled(bottom + h / 2, pct)),
                         );
-                        SendMessageW(hwnd, WM_MOUSEMOVE, 1, coord(x, scaled(250, pct)));
-                        SendMessageW(hwnd, WM_LBUTTONUP, 0, coord(x, scaled(250, pct)));
+                        SendMessageW(hwnd, WM_MOUSEMOVE, 1, coord(x, scaled(140, pct)));
+                        SendMessageW(hwnd, WM_LBUTTONUP, 0, coord(x, scaled(140, pct)));
                         if !STATE.with(|s| s.borrow().as_ref().unwrap().scroll == 0) {
                             return Err("Scrollbar drag did not return to top".into());
                         }
                     }
                     report.push(format!(
-                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS",
+                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; 10 x 5 click controls PASS; 6 classic arrows PASS",
                         m.rcMonitor.right - m.rcMonitor.left,
                         m.rcMonitor.bottom - m.rcMonitor.top,
                         pct,
@@ -3659,20 +4139,27 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
         ReleaseDC(null_mut(), screen);
         let mut ui = Studio::new(Settings::default(), false);
         ui.scale = pct;
-        let mode = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
+        let request = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
+        let mode = request.strip_prefix("en-").unwrap_or(&request);
         if mode == "import" {
             let path = model::app_dir().join("TestCursors/ION");
             ui.intake = Some(Intake::example(path, ui.pack().clone())?);
+        } else if let Some(i) = ui.packs.iter().position(|p| {
+            p.name.eq_ignore_ascii_case(mode)
+                && (Kind::from(&p.name).is_some() || Classic::from(&p.name).is_some())
+        }) {
+            ui.select_pack(i);
+            ui.paused = Some(2.24);
         } else if mode == "orbit" {
             ui.select_pack(1);
         } else if mode == "system" {
-            ui.select_pack(2);
+            ui.select_pack(BUILTINS);
             ui.role = 2;
         } else if mode.ends_with("settings") {
             ui.settings_page = true;
         }
         let c = Canvas {
-            english: mode.starts_with("en"),
+            english: request.starts_with("en"),
             dc: buffer.dc,
             scale: pct,
         };

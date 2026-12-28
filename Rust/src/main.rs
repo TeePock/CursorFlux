@@ -1,8 +1,10 @@
 #![windows_subsystem = "windows"]
 #![allow(dead_code)]
 mod art;
+mod classic;
 mod language;
 mod model;
+mod motion;
 mod overlay;
 mod studio;
 mod updater;
@@ -46,11 +48,33 @@ fn tests() -> Res<String> {
         return Err("ION render failed".into());
     }
     drop(ion);
+    let mut animated_frames = 0;
+    for kind in motion::STYLES {
+        s.scheme = kind.name().into();
+        s.accent = (kind.accent() | 0xff000000) as i32;
+        let dir = root.join(kind.name());
+        fs::create_dir_all(&dir)?;
+        let file = dir.join("Arrow.cur");
+        fs::write(&file, art::cur("Arrow", &s, 0.))?;
+        model::validate(&file)?;
+        let engine = overlay::Engine::start(overlay::Config::from(&s, true), true);
+        thread::sleep(Duration::from_millis(240));
+        let count = engine.stats.frames.load(Ordering::Relaxed);
+        if count < 4 || engine.stats.errors.load(Ordering::Relaxed) > 0 {
+            return Err(format!("{} overlay failed", kind.name()).into());
+        }
+        animated_frames += count;
+    }
+    for kind in classic::ALL {
+        let path = root.join(format!("{}.cur", kind.name()));
+        fs::write(&path, art::cur("Arrow", &kind.settings(), 0.))?;
+        model::validate(&path)?;
+    }
     studio::preview_file(&model::app_dir().join("studio-preview.bmp"))?;
     let report = studio::test_monitor_and_scroll()?;
     fs::write(model::app_dir().join("monitor-scroll-test.txt"), report)?;
     Ok(format!(
-        "PASS: 34/34 cursor files validated; UI thread blocked {:.0}ms, ION {ion_frames} frames, ORBIT {ticks} ticks {frames} frames, max interval {:.2}ms, errors {errors}; {} catalog entries; UI rendered.",
+        "PASS: 50/50 cursor files validated; 10 motion presets ({animated_frames} frames); UI thread blocked {:.0}ms, ION {ion_frames} frames, ORBIT {ticks} ticks {frames} frames, max interval {:.2}ms, errors {errors}; {} catalog entries; UI rendered.",
         blocked.as_secs_f64() * 1000.,
         max as f64 / 1000.,
         model::catalog().len()
@@ -85,8 +109,35 @@ fn live_test() -> Res<String> {
     if model::snapshot()? != before {
         return Err("ORBIT restore mismatch".into());
     }
+    // This mode runs only on the disposable Windows integration runner.
+    let pack = model::catalog()
+        .into_iter()
+        .find(|p| p.name == "SALEM")
+        .unwrap();
+    s.scheme = pack.name.clone();
+    s.pack_name = pack.name.clone();
+    model::apply(&s, &pack)?;
+    let saved = model::snapshot()?;
+    let result = model::runtime_arrow(Some(&s)).and_then(|_| model::runtime_arrow(None));
+    let intact = model::snapshot()? == saved;
+    model::restore()?;
+    result?;
+    if !intact || model::snapshot()? != before {
+        return Err("Animated arrow restore mismatch".into());
+    }
+    let edge = classic::Classic::Edge.settings();
+    let pack = model::catalog()
+        .into_iter()
+        .find(|p| p.name == edge.scheme)
+        .ok_or("Missing EDGE preset")?;
+    model::apply(&edge, &pack)?;
+    let applied = model::snapshot();
+    model::restore()?;
+    if applied? == before || model::snapshot()? != before {
+        return Err("Classic arrow apply or restore mismatch".into());
+    }
     Ok(format!(
-        "PASS: ION {a}/13, rollback to ION, ORBIT {b}/13, all 17 previous registry roles restored byte-for-byte."
+        "PASS: ION {a}/13, rollback to ION, ORBIT {b}/13, SALEM aim point, EDGE, all 17 previous registry roles restored byte-for-byte."
     ))
 }
 fn benchmark() -> Res<()> {

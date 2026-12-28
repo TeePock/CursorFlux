@@ -1,4 +1,5 @@
 use crate::model::{Res, Settings, wide};
+use crate::motion::{Click, Kind, Motion};
 use std::sync::{
     Arc, RwLock,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -16,10 +17,14 @@ use windows_sys::Win32::{
     System::{LibraryLoader::GetModuleHandleW, Threading::*},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
+    pub kind: Option<Kind>,
+    pub reaction: Click,
+    pub click_ms: u32,
     pub active: bool,
     pub orbit: bool,
+    pub still: bool,
     pub enabled: bool,
     pub fullscreen: bool,
     pub rgb: [u8; 3],
@@ -36,6 +41,10 @@ impl Config {
         Self {
             active,
             orbit: s.orbit(),
+            still: s.plain_arrow(),
+            kind: s.signature(),
+            reaction: s.reaction(),
+            click_ms: s.click_ms.clamp(150, 650),
             enabled: s.trail_enabled,
             fullscreen: s.suspend_fullscreen,
             rgb: s.rgb(),
@@ -44,25 +53,20 @@ impl Config {
             width: s.trail_width,
             smooth: s.smoothness,
             response: s.orbit_response as f32,
-            click: s.click_pulse,
+            click: s.reaction() == Click::Original && s.orbit(),
             strength: s.pulse_strength,
         }
     }
 }
-impl PartialEq for Config {
-    fn eq(&self, o: &Self) -> bool {
-        self.active == o.active
-            && self.orbit == o.orbit
-            && self.enabled == o.enabled
-            && self.fullscreen == o.fullscreen
-            && self.rgb == o.rgb
-            && self.size == o.size
-            && self.life == o.life
-            && self.width == o.width
-            && self.smooth == o.smooth
-            && self.response == o.response
-            && self.click == o.click
-            && self.strength == o.strength
+impl Config {
+    fn side(self) -> i32 {
+        if self.kind.is_some() {
+            352
+        } else if self.orbit || self.still {
+            144
+        } else {
+            512
+        }
     }
 }
 #[derive(Default)]
@@ -229,6 +233,16 @@ impl Surface {
     }
     fn pixels(&mut self) -> &mut [u32] {
         unsafe { std::slice::from_raw_parts_mut(self.bits, (self.side * self.side) as usize) }
+    }
+    fn motion(&mut self, anim: &Motion, c: Config, arrow: bool) {
+        let size = self.side as u32;
+        // The DIB is top-down premultiplied BGRA, converted by the brush when setting paint.
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(self.bits.cast::<u8>(), (size * size * 4) as usize)
+        };
+        if let Some(pix) = tiny_skia::PixmapMut::from_bytes(bytes, size, size) {
+            anim.render(pix, c, arrow);
+        }
     }
     unsafe fn present(&self, window: HWND, x: i32, y: i32) -> bool {
         unsafe {
@@ -430,31 +444,44 @@ impl Trail {
     }
 }
 /// Replay input at the overlay's 8 ms cadence. GDI resources stay on the UI thread.
-pub unsafe fn preview(dc: HDC, t: f32, pos: impl Fn(f32) -> (f32, f32), config: Config) {
+pub unsafe fn preview(
+    dc: HDC,
+    t: f32,
+    pos: impl Fn(f32) -> (f32, f32),
+    config: Config,
+    trigger: Option<f32>,
+) {
     use std::cell::RefCell;
     thread_local! {static SURFACE:RefCell<Option<Surface>>=const{RefCell::new(None)};}
     SURFACE.with(|slot| unsafe {
         let mut slot = slot.borrow_mut();
-        let size = if config.orbit { 128 } else { 512 };
+        let size = config.side();
         if slot.as_ref().is_none_or(|s| s.side != size) {
             *slot = Surface::new(size).ok();
         }
         let Some(surface) = slot.as_mut() else { return };
         let (x, y) = pos(t);
         let (left, top) = (x as i32 - size / 2, y as i32 - size / 2);
-        if config.orbit {
+        let pressed = |n: f32| {
+            let time = trigger
+                .filter(|start| t - *start < 0.7)
+                .map_or_else(|| n.rem_euclid(2.1), |start| n - start);
+            (0.0..0.04).contains(&time) as u8
+        };
+        let mut motion = Motion::default();
+        for i in (0..85).rev() {
+            let n = t - i as f32 * 0.008;
+            let (px, py) = pos(n);
+            motion.step(px, py, n as f64 * 1000., pressed(n));
+        }
+        if config.kind.is_some() || config.still {
+            surface.pixels().fill(0);
+        } else if config.orbit {
             let mut orbit = Orbit::default();
             for i in (0..48).rev() {
                 let n = t - i as f32 * 0.008;
                 let (px, py) = pos(n);
-                let frame = orbit.step(
-                    px,
-                    py,
-                    8.,
-                    n as f64 * 1000.,
-                    (n.rem_euclid(2.1) < 0.04) as u8,
-                    config,
-                );
+                let frame = orbit.step(px, py, 8., n as f64 * 1000., pressed(n), config);
                 if i == 0 {
                     ring(surface, left, top, frame, config);
                 }
@@ -467,9 +494,13 @@ pub unsafe fn preview(dc: HDC, t: f32, pos: impl Fn(f32) -> (f32, f32), config: 
                 trail.sample(size, px as i32, py as i32, n as f64 * 1000., config);
             }
             if !trail.render(surface, x as i32, y as i32, t as f64 * 1000., config) {
-                return;
+                if !motion.bursting(config) {
+                    return;
+                }
+                surface.pixels().fill(0);
             }
         }
+        surface.motion(&motion, config, true);
         AlphaBlend(
             dc,
             left,
@@ -568,7 +599,7 @@ fn run(
             return Err(io::Error::last_os_error().into());
         }
         let mut config = *shared.read().unwrap_or_else(|e| e.into_inner());
-        let mut surface = Surface::new(if config.orbit { 128 } else { 512 })?;
+        let mut surface = Surface::new(config.side())?;
         // High resolution kernel timer: the UI's modal moving/resizing loop is a different thread.
         let timer = CreateWaitableTimerExW(null(), null(), 0x2, 0x1F0003);
         let timer = if timer.is_null() {
@@ -590,6 +621,9 @@ fn run(
         let mut last = clock;
         let mut orbit = Orbit::default();
         let mut trail = Trail::default();
+        let mut motion = Motion::default();
+        let mut was_arrow = false;
+        let mut last_animation = 0.;
         let mut visible = false;
         let mut prev_frame: Option<OrbitFrame> = None;
         let mut last_pos = (i32::MIN, i32::MIN);
@@ -618,12 +652,13 @@ fn run(
                 .fetch_max(delta.as_micros() as u64, Ordering::Relaxed);
             let fresh = *shared.read().unwrap_or_else(|e| e.into_inner());
             if fresh != config {
-                if config.orbit != fresh.orbit {
-                    surface = Surface::new(if fresh.orbit { 128 } else { 512 })?;
+                if config.side() != fresh.side() {
+                    surface = Surface::new(fresh.side())?;
                 }
                 config = fresh;
                 orbit = Orbit::default();
                 trail.points.clear();
+                motion = Motion::default();
                 prev_frame = None;
                 last_pos = (i32::MIN, i32::MIN);
                 if visible {
@@ -668,6 +703,7 @@ fn run(
                 }
                 orbit = Orbit::default();
                 trail.points.clear();
+                motion = Motion::default();
                 prev_frame = None;
                 last_pos = (i32::MIN, i32::MIN);
                 if !config.active || !config.enabled {
@@ -693,14 +729,49 @@ fn run(
             }
             let half = surface.side / 2;
             let (x, y) = (p.x - half, p.y - half);
-            let draw = if config.orbit {
-                let buttons = if synthetic {
-                    if (now as u64 / 150) % 2 == 1 { 1 } else { 0 }
+            let buttons = if synthetic {
+                if (now as u64 / 150) % 2 == 1 { 1 } else { 0 }
+            } else {
+                ((GetAsyncKeyState(VK_LBUTTON as i32) < 0) as u8)
+                    | (((GetAsyncKeyState(VK_RBUTTON as i32) < 0) as u8) << 1)
+                    | (((GetAsyncKeyState(VK_MBUTTON as i32) < 0) as u8) << 2)
+            };
+            let arrow = synthetic
+                || (config.kind.is_some() && ci.hCursor == LoadCursorW(null_mut(), IDC_ARROW));
+            let had_burst = motion.bursting(config);
+            motion.step(p.x as f32, p.y as f32, now, buttons);
+            let burst = motion.bursting(config);
+            let mut draw = if config.still {
+                false
+            } else if let Some(kind) = config.kind {
+                if arrow != was_arrow {
+                    last_animation = 0.;
+                }
+                was_arrow = arrow;
+                if !arrow && !burst {
+                    false
                 } else {
-                    ((GetAsyncKeyState(VK_LBUTTON as i32) < 0) as u8)
-                        | (((GetAsyncKeyState(VK_RBUTTON as i32) < 0) as u8) << 1)
-                        | (((GetAsyncKeyState(VK_MBUTTON as i32) < 0) as u8) << 2)
-                };
+                    // Avoid presenting unchanged pixels while the pointer is stationary.
+                    let interval = match kind {
+                        Kind::Ribbon | Kind::Koi | Kind::Nova | Kind::Slime => 32.,
+                        _ => f64::INFINITY,
+                    };
+                    if visible
+                        && !fg_changed
+                        && !burst
+                        && !had_burst
+                        && last_pos == (p.x, p.y)
+                        && now - last_animation < interval
+                        && motion.settled()
+                        && last_animation > 0.
+                    {
+                        continue;
+                    }
+                    last_animation = now;
+                    surface.pixels().fill(0);
+                    true
+                }
+            } else if config.orbit {
                 let f = orbit.step(
                     p.x as f32,
                     p.y as f32,
@@ -710,7 +781,9 @@ fn run(
                     config,
                 );
                 let old = prev_frame;
-                let dirty = !visible
+                let dirty = burst
+                    || had_burst
+                    || !visible
                     || fg_changed
                     || last_pos != (p.x, p.y)
                     || old.is_none_or(|v| {
@@ -728,12 +801,19 @@ fn run(
             } else {
                 trail.render(&mut surface, p.x, p.y, now, config)
             };
+            if !draw && burst {
+                surface.pixels().fill(0);
+                draw = true;
+            }
             if !draw {
                 if !config.orbit && visible {
                     ShowWindow(hwnd, SW_HIDE);
                     visible = false;
                 }
                 continue;
+            }
+            if config.kind.is_some() || burst {
+                surface.motion(&motion, config, arrow);
             }
             if surface.present(hwnd, x, y) {
                 stats.frames.fetch_add(1, Ordering::Relaxed);

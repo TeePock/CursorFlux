@@ -2,11 +2,21 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · **Українська** · [Español](README.es.md)
 
-Налаштуйте всі 17 вказівників Windows. Виберіть форму й колір, а потім спробуйте згасаючий слід або кільце, що рухається за мишею. CursorFlux працює у Windows 10 і 11 x64 без .NET.
+Налаштуйте всі 17 вказівників Windows 10 і 11 x64. Виберіть готовий курсор або імпортуйте власний набір. Рух і реакцію на натискання можна переглянути до застосування.
 
-[![CursorFlux 4.4.0 зі слідом ION, бібліотекою вказівників і параметрами руху](docs/screenshots/studio.png)](docs/screenshots/studio.png)
+[Завантажити 4.5.0](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.0)
 
-> **CursorFlux 4.4.1** — У налаштуваннях тепер можна перетягувати вікно за будь-яку вільну частину верхньої панелі.
+## 10 нових анімованих вказівників
+
+[![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART і NOVA в русі та під час натискання](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+На вкладці **Motion** кожен новий вказівник має власну реакцію на натискання. SALEM показує лапку, а NOVA запалює зірку. Можна вибрати спалах, хвилю чи іскри або вимкнути ефект. Для PIXEL за замовчуванням увімкнено невеликий спалах. Задайте тривалість від 150 до 650 мс і натисніть **Test click**.
+
+## 6 нових класичних стрілок
+
+На вкладці **Classic** змінюється основна стрілка. Для тексту, посилань і зміни розміру використовуються стандартні вказівники Windows, якщо вони доступні. За замовчуванням слід та анімацію натискання вимкнено. Можна окремо увімкнути анімацію натискання, а для EDGE і NOTCH змінити колір акценту.
+
+[![PURE, INK, SLIM, SOFT, EDGE і NOTCH розміром 32, 48 і 64 пікселі на світлому й темному тлі](docs/screenshots/classic.png)](docs/screenshots/classic.png)
 
 ## Завантажити та запустити
 
@@ -14,13 +24,17 @@
 2. Завантажте ZIP для Windows x64 з розділу **Assets**, а не архів вихідного коду.
 3. Розпакуйте в окрему папку та запустіть `CursorFluxRust.exe`.
 
-[Завантажити 4.4.1](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.4.1/CursorFlux-4.4.1-rust-win-x64.zip.sha256)
-
 Для звичайного запуску не потрібні інсталятор, Rust, Cargo, .NET чи права адміністратора.
+
+**Уже користуєтеся 4.4.1?** Натисніть **Check for updates** на верхній панелі.
+
+## Інтерфейс CursorFlux
+
+[![CursorFlux 4.5.0 з вибраним вказівником NOVA та налаштуваннями анімації натискання](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
 | Кільце ORBIT і пульсація при натисканні | Призначення файлів CUR і ANI для 17 ролей | Автозапуск і масштаб інтерфейсу |
 | --- | --- | --- |
-| [![Кільце ORBIT і пульсація при натисканні](docs/screenshots/orbit.png)](docs/screenshots/orbit.png) | [![Призначення файлів CUR і ANI для 17 ролей](docs/screenshots/import.png)](docs/screenshots/import.png) | [![Автозапуск і масштаб інтерфейсу](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+| [![Кільце ORBIT і пульсація при натисканні](docs/screenshots/en-orbit.png)](docs/screenshots/en-orbit.png) | [![Призначення файлів CUR і ANI для 17 ролей](docs/screenshots/en-import.png)](docs/screenshots/en-import.png) | [![Автозапуск і масштаб інтерфейсу](docs/screenshots/ensettings-125.png)](docs/screenshots/ensettings-125.png) |
 
 ## Можливості
 
@@ -33,7 +47,7 @@
 - Незалежний потік малювання ефектів при перетягуванні вікна.
 - Автозапуск, збереження вибраної схеми і відновлення початкового курсора одним кліком.
 
-Якщо ввімкнено збереження, статичні форми залишаються після повного виходу. Слід ION та кільце ORBIT потребують запущеної програми. Закриття вікна зазвичай згортає програму до системного трея.
+Якщо ввімкнено збереження, статичні вказівники залишаться після виходу. Для анімації руху й натискань залиште CursorFlux у системному треї. Зазвичай програма згортається туди після закриття вікна.
 
 ## Оновлення
 
@@ -49,6 +63,6 @@ cargo build --release --locked
 cargo test --release --locked
 ```
 
-`--self-test` перевіряє файли, інтерфейс, малювання та каталог без зміни системної схеми. `--test-live` тимчасово застосовує ION/ORBIT і відновлює 17 записів Windows; не запускайте паралельно з активною копією. `--restore` відновлює початковий курсор після завершення програми.
+`--self-test` перевіряє файли, інтерфейс, малювання та каталог без зміни системної схеми. `--test-live` тимчасово застосовує ION, ORBIT, SALEM та EDGE, а потім відновлює 17 записів Windows. Не запускайте паралельно з активною копією. `--restore` відновлює початковий курсор після завершення програми.
 
 Код: [Rust/src](Rust/src). Історична C# версія збережена в гілці `legacy-csharp`. Архіви та суми в `Release/` потрібні вбудованому оновлювачу.

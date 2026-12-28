@@ -92,6 +92,8 @@ pub struct Settings {
     pub overrides: BTreeMap<String, String>,
     pub orbit_response: u32,
     pub click_pulse: bool,
+    pub click_ms: u32,
+    pub clicks: BTreeMap<String, crate::motion::Click>,
     pub pulse_strength: f32,
     pub keep_default: bool,
     pub ui_scale: u32,
@@ -116,6 +118,8 @@ impl Default for Settings {
             overrides: BTreeMap::new(),
             orbit_response: 26,
             click_pulse: true,
+            click_ms: 400,
+            clicks: BTreeMap::new(),
             pulse_strength: 4.5,
             keep_default: false,
             ui_scale: 0,
@@ -153,10 +157,14 @@ impl Settings {
     }
     fn normalize(&mut self) {
         let s = self;
-        if !matches!(s.scheme.as_str(), "ION" | "ORBIT" | "SYSTEM") {
+        if s.kind().is_none()
+            && s.classic().is_none()
+            && !matches!(s.scheme.as_str(), "ION" | "ORBIT" | "SYSTEM")
+        {
             s.scheme = "SYSTEM".into()
         }
         s.pointer_size = s.pointer_size.clamp(12, 26);
+        s.click_ms = s.click_ms.clamp(150, 650);
         s.trail_milliseconds = s.trail_milliseconds.clamp(70, 330);
         s.trail_width = s.trail_width.clamp(1.2, 5.0);
         s.smoothness = s.smoothness.clamp(1, 4);
@@ -449,6 +457,27 @@ pub fn catalog() -> Vec<Pack> {
             paths: BTreeMap::new(),
         },
     ];
+    for k in crate::motion::STYLES {
+        packs.push(Pack {
+            id: None,
+            preset: None,
+            name: k.name().into(),
+            kind: "НОВЫЙ".into(),
+            paths: BTreeMap::new(),
+        });
+    }
+    // Resolve the stock companion cursors on the local Windows installation.
+    let mut companions = stock("");
+    companions.retain(|role, path| role != "Arrow" && path.is_file());
+    for kind in crate::classic::ALL {
+        packs.push(Pack {
+            id: None,
+            preset: None,
+            name: kind.name().into(),
+            kind: "КЛАССИКА".into(),
+            paths: companions.clone(),
+        });
+    }
     for (s, n) in [
         ("", "Windows — стандарт"),
         ("_l", "Windows — крупный"),
@@ -566,6 +595,7 @@ pub fn export_zip(path: &Path, s: &Settings, pack: &Pack) -> Res<()> {
         clean.keep_default = false;
         clean.ui_scale = 0;
         clean.pack_name.clear();
+        clean.clicks.retain(|name, _| name == &clean.scheme);
         clean.pack_id = None;
         clean.english = false;
         zip.start_file("cursorflux-v1.json", SimpleFileOptions::default())?;
@@ -741,6 +771,47 @@ fn previous_paths() -> Res<Option<Paths>> {
     } else {
         Ok(None)
     }
+}
+/// Keep the complete .cur on disk and in the registry. Only the live Arrow
+/// slot needs a hardware aim point while the companion draws a moving body.
+pub fn runtime_arrow(anchor: Option<&Settings>) -> Res<()> {
+    let paths = previous_paths()?.ok_or("Missing active pointer map")?;
+    let arrow = &paths["Arrow"];
+    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Control Panel\Cursors")?;
+    if PathBuf::from(key.get_value::<String, _>("Arrow")?) != *arrow {
+        return Err("Windows cursor changed outside CursorFlux".into());
+    }
+    let h = if let Some(s) = anchor {
+        let dot = Settings {
+            scheme: "ORBIT".into(),
+            accent: s.accent,
+            pointer_size: s.pointer_size,
+            ..Default::default()
+        };
+        let temp = storage_for(&app_dir()).join(format!("aim-{}.cur", now_id()));
+        let mut file = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&temp)?;
+        let result = file.write_all(&crate::art::cur("Arrow", &dot, 0.));
+        drop(file);
+        let cursor = result.map(|_| unsafe { LoadCursorFromFileW(pathwide(&temp).as_ptr()) });
+        let _ = fs::remove_file(temp);
+        cursor?
+    } else {
+        unsafe { LoadCursorFromFileW(pathwide(arrow).as_ptr()) }
+    };
+    if h.is_null() {
+        return Err("Failed to load runtime arrow".into());
+    }
+    unsafe {
+        if SetSystemCursor(h, 32512) == 0 {
+            let error = io::Error::last_os_error();
+            DestroyCursor(h);
+            return Err(error.into());
+        }
+    }
+    Ok(())
 }
 fn rollback_rows(
     rows: Vec<Backup>,
@@ -1115,6 +1186,31 @@ mod portable_tests {
         let packs = read_index(&root).unwrap();
         assert_eq!(packs[0].id, imported.id);
         assert!(packs[0].paths.values().all(|p| p.is_file()));
+        TEST_ROOT.with(|v| *v.borrow_mut() = None);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn animated_pack_roundtrip_preserves_only_its_click() {
+        use crate::motion::{Click, Kind};
+        let root = app_dir().join(format!("animated-{}", now_id()));
+        fs::create_dir(&root).unwrap();
+        TEST_ROOT.with(|v| *v.borrow_mut() = Some(root.clone()));
+        let mut s = Settings {
+            scheme: "PIXEL".into(),
+            click_ms: 520,
+            ..Default::default()
+        };
+        s.clicks.insert("PIXEL".into(), Click::Sparks);
+        s.clicks.insert("NOVA".into(), Click::Off);
+        let path = root.join("click.zip");
+        let p = catalog().into_iter().find(|p| p.name == s.scheme).unwrap();
+        export_zip(&path, &s, &p).unwrap();
+        let pack = import(&path, "Arrow", None).unwrap();
+        let style = pack.preset.unwrap();
+        assert_eq!(style.signature(), Some(Kind::Pixel));
+        assert_eq!(style.reaction(), Click::Sparks);
+        assert_eq!(style.click_ms, 520);
+        assert_eq!(style.clicks.len(), 1);
         TEST_ROOT.with(|v| *v.borrow_mut() = None);
         fs::remove_dir_all(root).unwrap();
     }
