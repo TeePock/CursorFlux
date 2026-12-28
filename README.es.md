@@ -4,13 +4,13 @@
 
 Personaliza los 17 punteros de Windows 10 y 11 x64. Elige un diseño o importa tu propio paquete. Prueba el movimiento y la reacción al clic en la vista previa antes de aplicar los cambios.
 
-[Descargar 4.5.2](https://github.com/TeePock/CursorFlux/releases/download/v4.5.2/CursorFlux-4.5.2-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.2/CursorFlux-4.5.2-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.2)
+[Descargar 4.5.3](https://github.com/TeePock/CursorFlux/releases/download/v4.5.3/CursorFlux-4.5.3-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.3/CursorFlux-4.5.3-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.3)
 
 ## 10 nuevos punteros animados
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART y NOVA en movimiento y al hacer clic](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
 
-En **4.5.2**, puedes ajustar la altura del guante de PIXEL de 12 a 26 px sin deformarlo. El punto de clic sigue en la punta del dedo.
+La versión **4.5.3** recupera el guante PIXEL y la escala de 4.5.0. Windows vuelve a dibujar el puntero y CursorFlux se encarga de la estela corregida y los efectos de clic.
 
 En **4.5.1**, la estela permanece en su sitio al cambiar de dirección y las dos mitades de DART comparten una misma punta. Elige **No trail** para mantener solo la animación del clic y pulsa **Test click** para probarla. [Ver los controles](docs/screenshots/en-dart-no-trail.png).
 
@@ -30,7 +30,7 @@ En **Classic** puedes cambiar la flecha principal y mantener los punteros habitu
 
 No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal.
 
-**¿Ya usas la versión 4.5.1?** Pulsa **Check for updates** en la barra superior.
+**¿Ya usas la versión 4.5.2?** Pulsa **Check for updates** en la barra superior.
 
 ## Interfaz de CursorFlux
 

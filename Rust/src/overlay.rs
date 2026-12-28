@@ -272,14 +272,14 @@ impl Surface {
     fn pixels(&mut self) -> &mut [u32] {
         unsafe { std::slice::from_raw_parts_mut(self.bits, (self.side * self.side) as usize) }
     }
-    fn motion(&mut self, anim: &Motion, c: Config, arrow: bool) {
+    fn motion(&mut self, anim: &Motion, c: Config, arrow: bool, preview: bool) {
         let size = self.side as u32;
         // The DIB is top-down premultiplied BGRA, converted by the brush when setting paint.
         let bytes = unsafe {
             std::slice::from_raw_parts_mut(self.bits.cast::<u8>(), (size * size * 4) as usize)
         };
         if let Some(pix) = tiny_skia::PixmapMut::from_bytes(bytes, size, size) {
-            anim.render(pix, c, arrow);
+            anim.render(pix, c, arrow, preview);
         }
     }
     unsafe fn present(&self, window: HWND, x: i32, y: i32) -> bool {
@@ -555,7 +555,7 @@ pub unsafe fn preview(
                 surface.pixels().fill(0);
             }
         }
-        surface.motion(&motion, config, true);
+        surface.motion(&motion, config, true, true);
         AlphaBlend(
             dc,
             left,
@@ -894,7 +894,7 @@ fn run(
                 continue;
             }
             if config.kind.is_some() || burst {
-                surface.motion(&motion, config, arrow);
+                surface.motion(&motion, config, arrow, synthetic);
             }
             if surface.present(hwnd, x, y) {
                 stats.frames.fetch_add(1, Ordering::Relaxed);
@@ -912,7 +912,7 @@ fn run(
                     visible = true;
                 }
                 // Never hide the native pointer before its replacement is on screen.
-                if !synthetic && arrow && !claimed {
+                if !synthetic && arrow && !claimed && config.kind != Some(Kind::Pixel) {
                     let mut state = shared.write().unwrap_or_else(|e| e.into_inner());
                     if let Err(e) = state.claim(revision) {
                         state.release();

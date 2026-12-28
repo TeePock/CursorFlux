@@ -287,106 +287,6 @@ impl Brush<'_> {
             a,
         )
     }
-    // Use one sprite at every size. Integrate the area of each source cell
-    // inside a destination pixel, so thin strokes cannot disappear or double
-    // when the scale crosses a rounding boundary.
-    fn pixel_glove(&mut self) {
-        const ROWS: [&[u8; 14]; 18] = [
-            b"....##........",
-            b"...#ww#.......",
-            b"...#wc#.......",
-            b"...#wc#.......",
-            b"...#wc###.....",
-            b"...#wc#ww##...",
-            b"...#wc#ww#w##.",
-            b".###wc#ww#w#w#",
-            b"#ww#wwwwwwwww#",
-            b"#cwwwwwwwwwwc#",
-            b".#cwwwwwwwwwc#",
-            b"..#cwwwwwwwcc#",
-            b"..#cwwwwwwccs#",
-            b"...#cccccccs#.",
-            b"....########..",
-            b"....#cccccc#..",
-            b"....#ssssss#..",
-            b"....########..",
-        ];
-        const UNIT: usize = ROWS.len();
-        const AREA: u32 = (UNIT * UNIT) as u32;
-        // A screen pixel spans UNIT subpixels, a sprite cell spans height.
-        let height = (PIXEL_HEIGHT * self.scale).round().max(1.) as usize;
-        // Centre the narrow fingertip over the click pixel at sub-unit scales.
-        let tip = 5 * height;
-        let phase = if height < UNIT {
-            (UNIT + UNIT / 2 - tip % UNIT) % UNIT
-        } else {
-            0
-        };
-        let width = (height * ROWS[0].len() + phase).div_ceil(UNIT);
-        let left = self.origin.0 as i32 - ((tip + phase) / UNIT) as i32;
-        let top = self.origin.1 as i32;
-        let stride = self.pix.width() as usize;
-        let bounds = self.pix.height() as i32;
-        let colors = [INK, 0xfffdef, self.accent, 0xff852c].map(|color| {
-            let [_, r, g, b] = color.to_be_bytes();
-            if self.bgra { [b, g, r] } else { [r, g, b] }
-        });
-        let data = self.pix.data_mut();
-        for y in 0..height {
-            let py = top + y as i32;
-            if !(0..bounds).contains(&py) {
-                continue;
-            }
-            let y0 = y * UNIT;
-            let y1 = y0 + UNIT;
-            for x in 0..width {
-                let px = left + x as i32;
-                if !(0..stride as i32).contains(&px) {
-                    continue;
-                }
-                let x0 = (x * UNIT).saturating_sub(phase);
-                let x1 = ((x + 1) * UNIT - phase).min(ROWS[0].len() * height);
-                let mut covered = 0;
-                let mut rgb = [0; 3];
-                for (sy, row) in ROWS
-                    .iter()
-                    .enumerate()
-                    .take(y1.div_ceil(height))
-                    .skip(y0 / height)
-                {
-                    let dy = y1.min((sy + 1) * height) - y0.max(sy * height);
-                    for (sx, cell) in row
-                        .iter()
-                        .enumerate()
-                        .take(x1.div_ceil(height))
-                        .skip(x0 / height)
-                    {
-                        let color = match cell {
-                            b'#' => colors[0],
-                            b'w' => colors[1],
-                            b'c' => colors[2],
-                            b's' => colors[3],
-                            _ => continue,
-                        };
-                        let dx = x1.min((sx + 1) * height) - x0.max(sx * height);
-                        let weight = (dx * dy) as u32;
-                        covered += weight;
-                        for (sum, v) in rgb.iter_mut().zip(color) {
-                            *sum += weight * u32::from(v);
-                        }
-                    }
-                }
-                if covered == 0 {
-                    continue;
-                }
-                let offset = 4 * (py as usize * stride + px as usize);
-                let src = [rgb[0], rgb[1], rgb[2], 255 * covered];
-                for (out, sum) in data[offset..offset + 4].iter_mut().zip(src) {
-                    *out = ((sum + u32::from(*out) * (AREA - covered) + AREA / 2) / AREA) as u8;
-                }
-            }
-        }
-    }
     fn head(&mut self, k: Kind) {
         let c = self.accent;
         match k {
@@ -400,7 +300,40 @@ impl Brush<'_> {
                 self.path(&[l, h, r], false, 0.87, WHITE, 0.96);
                 self.line(O, h, 1., WHITE, 1.);
             }
-            Pixel => self.pixel_glove(),
+            Pixel => {
+                let rows = [
+                    "....##........",
+                    "...#ww#.......",
+                    "...#wc#.......",
+                    "...#wc#.......",
+                    "...#wc###.....",
+                    "...#wc#ww##...",
+                    "...#wc#ww#w##.",
+                    ".###wc#ww#w#w#",
+                    "#ww#wwwwwwwww#",
+                    "#cwwwwwwwwwwc#",
+                    ".#cwwwwwwwwwc#",
+                    "..#cwwwwwwwcc#",
+                    "..#cwwwwwwccs#",
+                    "...#cccccccs#.",
+                    "....########..",
+                    "....#cccccc#..",
+                    "....#ssssss#..",
+                    "....########..",
+                ];
+                for (j, row) in rows.iter().enumerate() {
+                    for (i, b) in row.bytes().enumerate() {
+                        let col = match b {
+                            b'#' => INK,
+                            b'w' => 0xfffdef,
+                            b'c' => c,
+                            b's' => 0xff852c,
+                            _ => continue,
+                        };
+                        self.square(V((i as f32 - 4.5) * 2., j as f32 * 2. + 1.), 1.08, col, 1.);
+                    }
+                }
+            }
             Ribbon => {
                 let a = V(4., -13.);
                 let b = V(6., 2.);
@@ -937,33 +870,30 @@ impl Brush<'_> {
     }
 }
 
-// The glove and its cuff particles use a 36-unit design grid.
-const PIXEL_HEIGHT: f32 = 36.;
-fn base_scale(k: Kind, size: f32, density: f32) -> f32 {
+fn base_scale(k: Kind, size: f32) -> f32 {
     let base = match k {
         Koi => 0.65,
         Dart => 0.855,
         Salem => 0.72,
         Glider => 0.80,
-        Pixel => return (size.clamp(12., 26.) * density).round() / PIXEL_HEIGHT,
+        Pixel => 0.77,
         Focus => 0.82,
         _ => 0.94,
     };
-    density
-        * base
-        * if size < 17. {
-            0.68 + (size - 12.) * 0.055
-        } else {
-            0.955 + (size - 17.) * 0.012
-        }
+    base * if size < 17. {
+        0.68 + (size - 12.) * 0.055
+    } else {
+        0.955 + (size - 17.) * 0.012
+    }
 }
 pub fn native(pix: PixmapMut<'_>, k: Kind, s: &Settings) {
     let n = pix.width();
     let (x, y) = k.hot(n);
+    let size = base_scale(k, s.pointer_size as f32);
     let mut b = Brush {
         pix,
         origin: V(x as f32, y as f32),
-        scale: base_scale(k, s.pointer_size as f32, n as f32 / 32.),
+        scale: n as f32 / 32. * size,
         bgra: false,
         accent: s.accent as u32 & 0xffffff,
     };
@@ -973,7 +903,13 @@ pub fn native(pix: PixmapMut<'_>, k: Kind, s: &Settings) {
     b.head(k);
 }
 impl Motion {
-    pub fn render(&self, pix: PixmapMut<'_>, cfg: crate::overlay::Config, arrow: bool) {
+    pub fn render(
+        &self,
+        pix: PixmapMut<'_>,
+        cfg: crate::overlay::Config,
+        arrow: bool,
+        preview: bool,
+    ) {
         let midpoint = pix.width() as f32 / 2.;
         let mut b = Brush {
             pix,
@@ -990,7 +926,7 @@ impl Motion {
                 .map(|s| (s.time * 0.001) as f32)
                 .unwrap_or_default();
             if !k.moving_body() {
-                b.scale = base_scale(k, cfg.size, 1.);
+                b.scale = base_scale(k, cfg.size);
             }
             b.body(
                 k,
@@ -1004,8 +940,10 @@ impl Motion {
                 cfg.life,
                 (cfg.width / 2.4).sqrt(),
             );
-            // Commit the tip, silhouette, reaction and trail in one layered-window frame.
-            b.head(k);
+            // Windows owns the PIXEL glove. Only previews need to draw it here.
+            if preview || k != Pixel {
+                b.head(k);
+            }
         }
         let click = if cfg.kind.is_some() && !arrow && cfg.reaction == Click::Original {
             Click::Flash
@@ -1058,86 +996,6 @@ mod tests {
         assert_eq!(copy.signature(), None);
         assert_eq!(copy.reaction(), Click::Off);
     }
-    fn pixel_height(p: &tiny_skia::Pixmap) -> u32 {
-        p.pixels()
-            .chunks_exact(p.width() as usize)
-            .filter(|row| row.iter().any(|pixel| pixel.alpha() >= 128))
-            .count() as u32
-    }
-    #[test]
-    fn pixel_small_sizes_preserve_the_original_glove_and_cuff() {
-        // At 18 px every design cell is a full pixel. Reducing the glove should
-        // preserve the proportions of the opaque outline, light fill and cuff.
-        let mut s = settings(Pixel);
-        let channels = |p: &tiny_skia::Pixmap| {
-            let mut total = [0f64; 4];
-            for px in p.data().as_chunks::<4>().0 {
-                for (n, v) in total.iter_mut().zip(px) {
-                    *n += f64::from(*v);
-                }
-            }
-            total
-        };
-        s.pointer_size = 18;
-        let reference = channels(&art::draw("Arrow", 32, &s, 0.));
-        for size in 12..=26 {
-            s.pointer_size = size;
-            let p = art::draw("Arrow", 32, &s, 0.);
-            let ratio = (f64::from(size) / 18.).powi(2);
-            for (base, scaled) in reference.into_iter().zip(channels(&p)) {
-                assert!(
-                    (base * ratio - scaled).abs() < 0.5 * f64::from(size * size),
-                    "changed design at {size}px"
-                );
-            }
-            let overlay = render_frame(&Motion::default(), &s);
-            let (hx, hy) = Pixel.hot(32);
-            for y in 0..32 {
-                for x in 0..32 {
-                    let a = p.pixel(x, y).unwrap();
-                    let b = overlay
-                        .pixel(320 + x - u32::from(hx), 320 + y - u32::from(hy))
-                        .unwrap();
-                    assert_eq!(
-                        [a.red(), a.green(), a.blue(), a.alpha()],
-                        [b.blue(), b.green(), b.red(), b.alpha()],
-                        "overlay at {size}px"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn pixel_slider_matches_glove_height_in_every_mode() {
-        let mut s = settings(Pixel);
-        for size in 12..=26 {
-            s.pointer_size = size;
-            for n in [32, 48, 64] {
-                let p = art::draw("Arrow", n, &s, 0.);
-                let (x, y) = art::hot("Arrow", n, &s);
-                assert_eq!(
-                    pixel_height(&p),
-                    (size * n + 16) / 32,
-                    "native {size}px at {n}"
-                );
-                assert_eq!(p.pixel(x.into(), y.into()).unwrap().alpha(), 255);
-                assert!(p.pixel(x.into(), y as u32 - 1).unwrap().alpha() == 0);
-            }
-            for hidden in [false, true] {
-                if hidden {
-                    s.select_no_trail()
-                } else {
-                    s.no_trail.clear()
-                }
-                let p = render_frame(&Motion::default(), &s);
-                assert_eq!(pixel_height(&p), size, "overlay {size}px, hidden={hidden}");
-                assert_eq!(p.pixel(320, 320).unwrap().alpha(), 255);
-                assert_eq!(p.pixel(320, 319).unwrap().alpha(), 0);
-            }
-        }
-    }
-
     #[test]
     fn every_arrow_has_a_visible_hotspot_and_fits_in_cur() {
         for k in STYLES {
@@ -1184,7 +1042,7 @@ mod tests {
                 let mut p = tiny_skia::Pixmap::new(352, 352).unwrap();
                 let c = Config::from(&s, true);
                 assert_eq!(m.bursting(c), choice != Click::Off);
-                m.render(p.as_mut(), c, true);
+                m.render(p.as_mut(), c, true, true);
                 assert!(p.data().iter().any(|b| *b != 0), "{k:?} {choice:?}");
                 assert!(
                     frames.insert(p.take()),
@@ -1228,9 +1086,25 @@ mod tests {
         m.step(0., 0., 88., 1);
         assert!(render_frame(&m, &s).data().iter().any(|v| *v != 0));
     }
+    #[test]
+    fn pixel_live_layer_leaves_glove_to_windows() {
+        let mut s = settings(Pixel);
+        let mut m = Motion::default();
+        for size in 12..=26 {
+            s.pointer_size = size;
+            let mut p = tiny_skia::Pixmap::new(128, 128).unwrap();
+            m.render(p.as_mut(), Config::from(&s, true), true, false);
+            assert!(p.data().iter().all(|&x| x == 0));
+        }
+        m.step(100., 100., 0., 0);
+        m.step(180., 100., 16., 0);
+        let mut p = tiny_skia::Pixmap::new(256, 256).unwrap();
+        m.render(p.as_mut(), Config::from(&s, true), true, false);
+        assert!(p.data().iter().any(|&x| x != 0));
+    }
     fn render_frame(m: &Motion, s: &Settings) -> tiny_skia::Pixmap {
         let mut p = tiny_skia::Pixmap::new(640, 640).unwrap();
-        m.render(p.as_mut(), Config::from(s, true), true);
+        m.render(p.as_mut(), Config::from(s, true), true, true);
         p
     }
 
