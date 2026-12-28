@@ -63,7 +63,7 @@ impl Kind {
             Nova => ("NOVA", 0xffde86, "След из созвездий", "Сияние"),
         }
     }
-    // A rotating/deforming body needs a fixed, visible hardware aim point.
+    // Only rotating or deforming pointers replace the Windows arrow at runtime.
     pub fn moving_body(self) -> bool {
         matches!(self, Focus | Glider | Salem | Koi | Slime | Dart)
     }
@@ -940,8 +940,8 @@ impl Motion {
                 cfg.life,
                 (cfg.width / 2.4).sqrt(),
             );
-            // Windows owns the PIXEL glove. Only previews need to draw it here.
-            if preview || k != Pixel {
+            // Windows draws static shapes at the system cursor scale. Previews have no hardware pointer.
+            if preview || k.moving_body() {
                 b.head(k);
             }
         }
@@ -1087,20 +1087,41 @@ mod tests {
         assert!(render_frame(&m, &s).data().iter().any(|v| *v != 0));
     }
     #[test]
-    fn pixel_live_layer_leaves_glove_to_windows() {
-        let mut s = settings(Pixel);
-        let mut m = Motion::default();
-        for size in 12..=26 {
-            s.pointer_size = size;
-            let mut p = tiny_skia::Pixmap::new(128, 128).unwrap();
-            m.render(p.as_mut(), Config::from(&s, true), true, false);
-            assert!(p.data().iter().all(|&x| x == 0));
+    fn static_pointers_keep_windows_arrow_and_independent_effects() {
+        for kind in [Prism, Ribbon, Pixel, Nova] {
+            assert!(!kind.moving_body());
+            let mut s = settings(kind);
+            let draw = |m: &Motion, s: &Settings, preview| {
+                let mut p = tiny_skia::Pixmap::new(256, 256).unwrap();
+                m.render(p.as_mut(), Config::from(s, true), true, preview);
+                p
+            };
+            let mut m = Motion::default();
+            m.step(100., 100., 0., 0);
+            m.step(180., 100., 16., 0);
+            for size in 12..=26 {
+                s.pointer_size = size;
+                let live = draw(&m, &s, false);
+                let preview = draw(&m, &s, true);
+                assert_ne!(live.data(), preview.data(), "{kind:?} {size}");
+                assert!(live.data().iter().any(|&v| v != 0));
+                if kind == Pixel {
+                    assert!(
+                        draw(&Motion::default(), &s, false)
+                            .data()
+                            .iter()
+                            .all(|&v| v == 0)
+                    );
+                }
+            }
+            s.select_no_trail();
+            s.select_click(Click::Flash);
+            let idle = draw(&Motion::default(), &s, false);
+            assert_eq!(draw(&m, &s, false).data(), idle.data(), "{kind:?}");
+            m.step(180., 100., 32., 1);
+            m.step(180., 100., 96., 1);
+            assert_ne!(draw(&m, &s, false).data(), idle.data(), "{kind:?}");
         }
-        m.step(100., 100., 0., 0);
-        m.step(180., 100., 16., 0);
-        let mut p = tiny_skia::Pixmap::new(256, 256).unwrap();
-        m.render(p.as_mut(), Config::from(&s, true), true, false);
-        assert!(p.data().iter().any(|&x| x != 0));
     }
     fn render_frame(m: &Motion, s: &Settings) -> tiny_skia::Pixmap {
         let mut p = tiny_skia::Pixmap::new(640, 640).unwrap();

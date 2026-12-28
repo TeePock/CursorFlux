@@ -92,7 +92,10 @@ impl Shared {
         self.guard = None;
     }
     fn claim(&mut self, revision: u64) -> Res<()> {
-        if self.revision == revision && self.config.active && self.config.kind.is_some() {
+        if self.revision == revision
+            && self.config.active
+            && self.config.kind.is_some_and(Kind::moving_body)
+        {
             if self.guard.is_none() {
                 self.guard = Some(crate::model::ArrowGuard::start()?);
             }
@@ -912,7 +915,7 @@ fn run(
                     visible = true;
                 }
                 // Never hide the native pointer before its replacement is on screen.
-                if !synthetic && arrow && !claimed && config.kind != Some(Kind::Pixel) {
+                if !synthetic && arrow && !claimed && config.kind.is_some_and(Kind::moving_body) {
                     let mut state = shared.write().unwrap_or_else(|e| e.into_inner());
                     if let Err(e) = state.claim(revision) {
                         state.release();
