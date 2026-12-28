@@ -3992,6 +3992,23 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                     click(SIGNATURE);
                     for (n, kind) in crate::motion::STYLES.into_iter().enumerate() {
                         click(tile(n + 2));
+                        if kind == Kind::Pixel {
+                            let R(x,y,w,h) = SLIDER_SIZE;
+                            for size in 12..=26 {
+                                let px = x + (1 + (size - 12) * (w - 2) / 14);
+                                click(R(px - 1, y, 2, h));
+                                if !STATE.with(|s| {
+                                    let state = s.borrow();
+                                    let ui = state.as_ref().unwrap();
+                                    let cfg = Config::from(&ui.draft, true);
+                                    ui.role == 0 && cfg.kind == Some(Kind::Pixel)
+                                        && cfg.size == size as f32
+                                }) {
+                                    return Err(format!("PIXEL slider failed at {size} px, {pct}%").into());
+                                }
+                            }
+                            click(R(x + w * 5 / 14 - 1, y, 2, h));
+                        }
                         for (i, choice) in CLICKS.into_iter().enumerate() {
                             click(reaction_rect(i));
                             if !STATE.with(|s| {
@@ -4069,7 +4086,7 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         }
                     }
                     report.push(format!(
-                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
+                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; PIXEL 12-26 px PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
                         m.rcMonitor.right - m.rcMonitor.left,
                         m.rcMonitor.bottom - m.rcMonitor.top,
                         pct,
@@ -4101,7 +4118,7 @@ pub fn quit() {
         }
     }
 }
-pub fn preview_file(path: &std::path::Path) -> Res<()> {
+pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
     unsafe {
         let pct = std::env::var("CURSORFLUX_PREVIEW_SCALE")
             .ok()
@@ -4114,6 +4131,7 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
         ReleaseDC(null_mut(), screen);
         let mut ui = Studio::new(Settings::default(), false);
         ui.scale = pct;
+        ui.draft.pointer_size = pointer_size;
         let request = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
         let mode = request.strip_prefix("en-").unwrap_or(&request);
         let no_trail = mode.ends_with("-no-trail");

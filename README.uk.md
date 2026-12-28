@@ -4,11 +4,13 @@
 
 Налаштуйте всі 17 вказівників Windows 10 і 11 x64. Виберіть готовий курсор або імпортуйте власний набір. Рух і реакцію на натискання можна переглянути до застосування.
 
-[Завантажити 4.5.1](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.1)
+[Завантажити 4.5.2](https://github.com/TeePock/CursorFlux/releases/download/v4.5.2/CursorFlux-4.5.2-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.2/CursorFlux-4.5.2-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.2)
 
 ## 10 нових анімованих вказівників
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART і NOVA в русі та під час натискання](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+У **4.5.2** повзунок змінює висоту основної рукавички PIXEL від 12 до 26 пікселів. Пропорції зберігаються, а точка натискання залишається на кінчику пальця.
 
 У **4.5.1** після різкого повороту попередні ділянки сліду залишаються на місці, а обидві половинки DART мають спільне вістря. Щоб залишити лише анімацію натискання, виберіть **No trail** та натисніть **Test click**. [Переглянути налаштування](docs/screenshots/en-dart-no-trail.png).
 
@@ -28,7 +30,7 @@
 
 Для звичайного запуску не потрібні інсталятор, Rust, Cargo, .NET чи права адміністратора.
 
-**Уже користуєтеся 4.5.0?** Натисніть **Check for updates** на верхній панелі.
+**Уже користуєтеся 4.5.1?** Натисніть **Check for updates** на верхній панелі.
 
 ## Інтерфейс CursorFlux
 

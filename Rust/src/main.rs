@@ -50,6 +50,13 @@ fn tests() -> Res<String> {
         return Err("ION render failed".into());
     }
     drop(ion);
+    if let Some(size) = std::env::var("CURSORFLUX_PREVIEW_SIZE")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|v| (12..=26).contains(v))
+    {
+        s.pointer_size = size;
+    }
     let mut animated_frames = 0;
     for kind in motion::STYLES {
         s.scheme = kind.name().into();
@@ -72,7 +79,7 @@ fn tests() -> Res<String> {
         fs::write(&path, art::cur("Arrow", &kind.settings(), 0.))?;
         model::validate(&path)?;
     }
-    studio::preview_file(&model::app_dir().join("studio-preview.bmp"))?;
+    studio::preview_file(&model::app_dir().join("studio-preview.bmp"), s.pointer_size)?;
     let report = studio::test_monitor_and_scroll()?;
     fs::write(model::app_dir().join("monitor-scroll-test.txt"), report)?;
     Ok(format!(

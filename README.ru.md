@@ -4,11 +4,13 @@
 
 Настройте все 17 указателей Windows 10 и 11 x64. Выберите готовый курсор или импортируйте свой набор. Движение и реакцию на клик можно посмотреть до применения.
 
-[Скачать 4.5.1](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip.sha256) · [Что нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.1)
+[Скачать 4.5.2](https://github.com/TeePock/CursorFlux/releases/download/v4.5.2/CursorFlux-4.5.2-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.2/CursorFlux-4.5.2-rust-win-x64.zip.sha256) · [Что нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.2)
 
 ## 10 новых живых курсоров
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART и NOVA в движении и при клике](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+В **4.5.2** ползунок меняет высоту основной перчатки PIXEL от 12 до 26 пикселей. Пропорции сохраняются, а точка клика остаётся на кончике пальца.
 
 В **4.5.1** при резком повороте старые участки следа остаются на месте, а обе половинки DART сходятся в одной точке. Чтобы оставить только анимацию нажатия, выберите **«Без следа»** и нажмите **«Проверить клик»**. [Посмотреть настройки](docs/screenshots/dart-no-trail.png).
 
@@ -28,7 +30,7 @@
 
 При обычном запуске установка Rust, Cargo, .NET и права администратора не нужны.
 
-**Уже пользуетесь 4.5.0?** Нажмите **«Проверить обновления»** на верхней панели.
+**Уже пользуетесь 4.5.1?** Нажмите **«Проверить обновления»** на верхней панели.
 
 ## Как выглядит CursorFlux
 
