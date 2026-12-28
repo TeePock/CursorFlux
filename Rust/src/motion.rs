@@ -88,6 +88,31 @@ impl Settings {
         self.kind()
             .filter(|_| self.effect_orbit.is_none() && self.trail_enabled)
     }
+    pub fn has_pulse(&self) -> bool {
+        self.orbit() || (self.scheme == "ORBIT" && self.without_trail())
+    }
+    pub fn select_click(&mut self, choice: Click) {
+        self.clicks.insert(self.scheme.clone(), choice);
+        // Old settings may have movement disabled without a separate no-trail preference.
+        if !self.trail_enabled && choice != Click::Off {
+            self.select_no_trail();
+        } else if self.plain_arrow() {
+            self.trail_enabled = choice != Click::Off;
+        }
+    }
+    pub fn select_no_trail(&mut self) {
+        self.no_trail.insert(self.scheme.clone());
+        self.effect_orbit = None;
+        self.trail_enabled = self.kind().is_some()
+            || self.scheme == "ORBIT"
+            || self
+                .clicks
+                .get(&self.scheme)
+                .is_some_and(|c| *c != Click::Off);
+        if self.plain_arrow() && self.reaction() == Click::Off {
+            self.trail_enabled = false;
+        }
+    }
     pub fn reaction(&self) -> Click {
         if !self.trail_enabled {
             return Click::Off;
@@ -95,11 +120,11 @@ impl Settings {
         let default = match self.signature() {
             Some(Pixel) => Click::Flash,
             Some(_) => Click::Original,
-            None if self.orbit() && self.click_pulse => Click::Original,
+            None if self.has_pulse() && self.click_pulse => Click::Original,
             None => Click::Off,
         };
         let click = self.clicks.get(&self.scheme).copied().unwrap_or(default);
-        if click == Click::Original && self.signature().is_none() && !self.orbit() {
+        if click == Click::Original && self.signature().is_none() && !self.has_pulse() {
             Click::Flash
         } else {
             click
@@ -324,7 +349,12 @@ impl Brush<'_> {
                 self.star(O, 12.6, c, 1.);
                 self.star(O, 7., WHITE, 1.);
             }
-            _ => {
+            Glider | Dart => {
+                self.disk(O, 1.45, INK, 1.);
+                self.disk(O, 1.05, WHITE, 1.);
+            }
+            Koi | Salem | Slime => {}
+            Focus => {
                 self.disk(O, 3.35, INK, 1.);
                 self.disk(O, 2.52, c, 1.);
                 self.disk(O, 1.53, WHITE, 1.);
@@ -337,6 +367,8 @@ impl Brush<'_> {
 struct Sample {
     pos: V,
     time: f64,
+    heading: V,
+    distance: f32,
 }
 #[derive(Default)]
 pub struct Motion {
@@ -351,14 +383,17 @@ impl Motion {
         if let Some(prev) = self.history.back() {
             let dt = t - prev.time;
             let v = pos - prev.pos;
-            if dt > 110. || v.len() > 160. || dt < 0. {
+            if !(0.0..=110.).contains(&dt) || v.len() > 360. {
                 *self = Self::default()
             } else if v.len() > 0.45 {
                 let target = v.1.atan2(v.0);
                 let angle = self.direction.unwrap_or(target);
                 let delta = target - angle;
-                self.direction =
-                    Some(angle + delta.sin().atan2(delta.cos()) * (1. - (-dt as f32 / 32.).exp()));
+                self.direction = Some(if delta.cos() < -0.85 {
+                    target
+                } else {
+                    angle + delta.sin().atan2(delta.cos()) * (1. - (-dt as f32 / 22.).exp())
+                });
             }
         }
         if self.last_buttons.is_some_and(|b| buttons & !b != 0) {
@@ -368,7 +403,16 @@ impl Motion {
         while self.history.len() >= 64 || self.history.front().is_some_and(|s| t - s.time > 440.) {
             self.history.pop_front();
         }
-        self.history.push_back(Sample { pos, time: t });
+        let distance = self
+            .history
+            .back()
+            .map_or(0., |p| (p.distance + (pos - p.pos).len()) % 65536.);
+        self.history.push_back(Sample {
+            pos,
+            time: t,
+            distance,
+            heading: V::angle(self.direction.unwrap_or(-PI / 4.)),
+        });
     }
     pub fn settled(&self) -> bool {
         self.history.front().is_none_or(|a| {
@@ -382,6 +426,35 @@ impl Motion {
             (Some(p), Some(t)) => ((p.time - t) / 1000.) as f32,
             _ => 10.,
         }
+    }
+    // Samples stay in desktop pixels. Only translate to the DIB at draw time.
+    // In particular, never clamp an old position to a radius around today's tip.
+    fn trail(&self, life: f32, scale: f32) -> impl Iterator<Item = (Sample, V, f32)> + '_ {
+        let now = self.history.back();
+        self.history.iter().rev().map_while(move |s| {
+            let last = now?;
+            let age = (last.time - s.time) as f32;
+            (age < life).then(|| (*s, (s.pos - last.pos) * (1. / scale), 1. - age / life))
+        })
+    }
+    // Space particles by distance travelled, with a phase fixed to the stroke,
+    // rather than redistributing all particles from the newest position.
+    fn marks(&self, life: f32, scale: f32, gap: f32) -> impl Iterator<Item = (V, f32, i32)> + '_ {
+        let step = gap * scale;
+        let mut newer = None;
+        self.trail(life, scale)
+            .flat_map(move |(sample, point, fade)| {
+                let (to, alpha) = newer.replace((point, fade)).unwrap_or((point, fade));
+                let delta: V = to - point;
+                let length = delta.len() * scale;
+                let start = (sample.distance / step).floor() as i32 + 1;
+                let end = ((sample.distance + length) / step).floor() as i32;
+                (start..=end).map(move |id| {
+                    let q =
+                        ((id as f32 * step - sample.distance) / length.max(0.001)).clamp(0., 1.);
+                    (point + delta * q, fade + (alpha - fade) * q, id)
+                })
+            })
     }
     fn lag(&self, ms: f32) -> V {
         let Some(now) = self.history.back() else {
@@ -412,17 +485,18 @@ impl Brush<'_> {
         let fall = 1. - phase * phase;
         let push = (-age * 15.).exp();
         let scale = self.scale;
-        let past = |a: f32| (m.lag(a * life * 1.65) * (1. / scale)).limit(92. * a);
+
         match k {
             Prism => {
-                for i in [-1., 1.] {
-                    let z = v.limit(23.) * 0.9
-                        + v.perp().limit(14.) * (i * 0.42)
-                        + V(i * (1.55 + push * 4.), 0.);
-                    let pts = [z, z + V(5., 25.), z + V(11., 14.7), z + V(23., 14.)];
-                    let col = if i < 0. { 0xff517e } else { c };
-                    self.poly(&pts, col, 0.12 + speed * 0.15);
-                    self.path(&pts, true, width, col, 0.78);
+                if life > 0. {
+                    for i in [-1., 1.] {
+                        let z = m.lag(life * (0.13 + i * 0.046)) * (1. / scale)
+                            + V(i * (1.55 + push * 4.), 0.);
+                        let pts = [z, z + V(5., 25.), z + V(11., 14.7), z + V(23., 14.)];
+                        let col = if i < 0. { 0xff517e } else { c };
+                        self.poly(&pts, col, 0.12 + speed * 0.15);
+                        self.path(&pts, true, width, col, 0.78);
+                    }
                 }
                 if fall > 0. {
                     for i in 0..9 {
@@ -441,7 +515,7 @@ impl Brush<'_> {
             }
             Focus => {
                 let r = 13. + speed * 3.6 - push * 7. + wave * 1.6;
-                let center = v.limit(18.) * 0.37;
+                let center = O;
                 for i in 0..4 {
                     let e = V::angle(i as f32 * PI / 2.);
                     let z = center + e.local(r, r);
@@ -461,16 +535,14 @@ impl Brush<'_> {
                 for i in [-1., 1.] {
                     let col = if i > 0. { c } else { 0x9683ff };
                     let mut prev = O;
-                    for j in 1..=34 {
-                        let a = j as f32 / 34.;
-                        let angle = t * TAU * 1.65 - a * 6.2;
-                        let z = past(a)
-                            + V(10., 17.) * (a * (1. - speed) * 0.93)
-                            + V(0.52, -0.9)
-                                * (i * angle.sin() * (7. + speed * 4.) * (a * 5.).min(1.));
-                        let w = (1. - a).powf(0.65) * (4.7 + 1.4 * i * angle.cos()) * width;
-                        self.line(prev, z, w.max(0.4), col, 0.95);
-                        self.line(prev, z, (w * 0.26).max(0.5), WHITE, 0.5);
+                    for (s, pos, fade) in m.trail(life, scale) {
+                        let angle = s.distance * 0.078;
+                        let z = pos + V(0.52, -0.9) * (i * angle.sin() * 8.);
+                        let w = fade.powf(0.65) * (4.7 + 1.4 * i * angle.cos()) * width;
+                        if (prev - z).len() > 0.1 {
+                            self.line(prev, z, w.max(0.4), col, fade.sqrt());
+                            self.line(prev, z, (w * 0.26).max(0.5), WHITE, 0.5 * fade);
+                        }
                         prev = z;
                     }
                     if fall > 0. {
@@ -487,15 +559,32 @@ impl Brush<'_> {
             Glider => {
                 let roll = TAU * phase * phase * (3. - 2. * phase);
                 let a = u * (-25.);
-                let b = u.local(-19., roll.sin() * 3.);
+                let b = u * -19.;
                 let bank = roll.cos();
-                for j in 0..10 {
-                    let s = j as f32 / 10.;
-                    let x = past(s) + u * (-27.);
-                    let y = past(s + 0.055) + u * (-27.);
-                    if (x - y).len() > 0.8 {
-                        self.line(x, y, 1.5 * width, c, 1. - s);
+                let mut prev = b;
+                for (s, pos, fade) in m.trail(life, scale) {
+                    // Each dash belongs to the fold's position and heading at emission.
+                    let end = pos - s.heading * 19.;
+                    let segment = end - prev;
+                    let len = segment.len();
+                    if len > 0.15 {
+                        let count = (len / 4.).ceil() as usize;
+                        for j in 0..count {
+                            let q = j as f32 / count as f32;
+                            if (s.distance / scale + len * (1. - q)).rem_euclid(12.) < 8.
+                                || (prev - b).len() < 1.
+                            {
+                                self.line(
+                                    prev + segment * q,
+                                    prev + segment * ((j + 1) as f32 / count as f32),
+                                    1.65 * width,
+                                    c,
+                                    fade,
+                                );
+                            }
+                        }
                     }
+                    prev = end;
                 }
                 self.edge(&[O, b, u.local(-24., 5.)], 0x526fa9, 1.75);
                 for i in [-1., 1.] {
@@ -514,18 +603,11 @@ impl Brush<'_> {
                 }
             }
             Pixel => {
-                for i in 0..15 {
-                    let n = i as f32;
-                    let a = (t * 1.5 + n * 0.618).fract();
-                    let z = past(a * 0.9) + V(10. * (n * 21.).sin(), 9. + 10. * n.cos());
-                    if z.len() > 13. {
-                        self.square(
-                            z,
-                            1.75 * width,
-                            if i % 3 == 0 { WHITE } else { c },
-                            (1. - a) * speed,
-                        );
-                    }
+                // Emit from the cuff. Offsets depend on the sample, never the current heading.
+                for (pos, fade, id) in m.marks(life, scale, 8.) {
+                    let n = id as f32 * 2.45;
+                    let z = pos + V(5. + 5. * n.sin(), 32. + 3. * (n * 0.63).cos());
+                    self.square(z, 1.85 * width, if n.cos() > 0.6 { WHITE } else { c }, fade);
                 }
                 if fall > 0. {
                     for i in 0..8 {
@@ -536,7 +618,7 @@ impl Brush<'_> {
             }
             Salem => {
                 self.star(O, 6.1, 0xffdb76, 1.);
-                let z = V(16., 17.) + v.limit(16.) * 0.23;
+                let z = V(16., 17.);
                 let face = [
                     V(-14., 3.),
                     V(-13., -15.),
@@ -618,7 +700,13 @@ impl Brush<'_> {
                     self.line(bend(27.), tip, 1.4, c, 0.96);
                     let fin = bend(13.) + u.local(-7. + (t * 11.).sin() * 2., 11. * i);
                     self.edge(&[bend(8.), fin, bend(18.)], 0xffd4bd, 1.25);
-                    self.line(fin, fin + u.local(-13., i * 4.), width, 0x88e2ef, speed);
+                    if life > 0. {
+                        let wake: [V; 9] = std::array::from_fn(|j| {
+                            let q = j as f32 / 8.;
+                            fin + u.local(-15. * q, i * (3.8 * (q * PI).sin() + 1.4 * q))
+                        });
+                        self.path(&wake, false, width, 0x88e2ef, speed * 0.78);
+                    }
                 }
                 let body: [V; 42] = std::array::from_fn(|j| {
                     let x = if j < 21 { j } else { 41 - j } as f32 * 1.45;
@@ -653,18 +741,20 @@ impl Brush<'_> {
             }
             Slime => {
                 let spring = (PI * phase).sin().max(0.);
-                for i in 0..11 {
-                    let z = if i < 8 {
-                        V::angle(i as f32 * PI / 4. + 0.26) * ((28. + (i % 4) as f32 * 4.) * spring)
-                    } else {
-                        past(0.98 - (i - 8) as f32 * 0.22)
-                    };
+                let mut drop = |z: V, r: f32, a: f32| {
                     if z.len() > 11. {
-                        let r = 2. + (i % 3) as f32;
-                        self.disk(z, r + 0.8, INK, 0.75);
-                        self.disk(z, r, c, 1.);
-                        self.disk(z - V(r * 0.31, r * 0.31), r * 0.31, WHITE, 0.95);
+                        self.disk(z, r + 0.8, INK, a * 0.75);
+                        self.disk(z, r, c, a);
+                        self.disk(z - V(r * 0.31, r * 0.31), r * 0.31, WHITE, a * 0.95);
                     }
+                };
+                for i in 0..8 {
+                    let z = V::angle(i as f32 * PI / 4. + 0.26)
+                        * ((28. + (i % 4) as f32 * 4.) * spring);
+                    drop(z, 2. + (i % 3) as f32, 1.);
+                }
+                for (pos, fade, _) in m.marks(life, scale, 20.) {
+                    drop(pos, 1.5 + 3. * fade, fade.sqrt());
                 }
                 let outline: [V; 46] = std::array::from_fn(|i| {
                     let a = TAU * i as f32 / 46.;
@@ -688,17 +778,24 @@ impl Brush<'_> {
             Dart => {
                 let d = V::angle(-2.28);
                 for i in [-1., 1.] {
-                    let split = 2.35 + 3.45 * speed - push * 2.35;
-                    let a = d.local(0., i * split);
-                    let b = d.local(-26., i * (9. + split));
-                    let h = d.local(-18., i * (1. + split));
-                    for j in 0..16 {
-                        let q = j as f32 / 16.;
-                        let x = past(q) + b;
-                        let y = past(q + 0.0625) + b;
-                        if (x - y).len() > 0.2 {
-                            self.line(x, y, width, c, (1. - q) * 0.84);
+                    // Both fins share a fixed nose and one transform. The click flexes
+                    // the inner edges, never the attachment points of either wake.
+                    let a = O;
+                    let b = d.local(-26., i * 11.5);
+                    let h = d.local(-18., i * (3.4 - push * 3.2));
+                    let mut prev = b;
+                    for (_, pos, fade) in m.trail(life, scale) {
+                        let end = pos + b;
+                        if (prev - end).len() > 0.1 {
+                            self.line(
+                                prev,
+                                end,
+                                width * 1.35,
+                                if i > 0. { c } else { 0x9caaff },
+                                fade * 0.9,
+                            );
                         }
+                        prev = end;
                     }
                     self.edge(&[a, b, h], if i > 0. { c } else { 0x9caaff }, 2.);
                     self.line(a, b, 1., WHITE, 1.);
@@ -716,18 +813,15 @@ impl Brush<'_> {
             }
             Nova => {
                 let mut last = O;
-                for i in 1..=10 {
-                    let n = i as f32;
-                    let pt = past(n * 0.1)
-                        + V::angle(t * PI + n * 0.91) * (10. + n * 0.93) * (1. - speed * 0.51);
-                    self.line(last, pt, width, c, 0.61);
-                    self.glow(pt, 6., c, 0.25);
-                    if i % 3 == 1 {
-                        self.star(pt, 3.7, c, 1.)
+                for (pos, fade, id) in m.marks(life, scale, 14.) {
+                    self.line(last, pos, width, c, 0.72 * fade);
+                    self.glow(pos, 6., c, 0.25 * fade);
+                    if id % 3 == 1 {
+                        self.star(pos, 3.7, c, fade)
                     } else {
-                        self.disk(pt, 1.27, WHITE, 0.91)
+                        self.disk(pos, 1.27, WHITE, 0.91 * fade)
                     }
-                    last = pt;
+                    last = pos;
                 }
                 self.glow(O, 22., c, 0.32);
                 if fall > 0. {
@@ -804,7 +898,7 @@ pub fn native(pix: PixmapMut<'_>, k: Kind, s: &Settings) {
         accent: s.accent as u32 & 0xffffff,
     };
     if k.moving_body() {
-        b.body(k, &Motion::default(), 0., 10., 170., 1.);
+        b.body(k, &Motion::default(), 0., 10., 0., 1.);
     }
     b.head(k);
 }
@@ -840,13 +934,20 @@ impl Motion {
                 cfg.life,
                 (cfg.width / 2.4).sqrt(),
             );
+            // Commit the tip, silhouette, reaction and trail in one layered-window frame.
+            b.head(k);
         }
         let click = if cfg.kind.is_some() && !arrow && cfg.reaction == Click::Original {
             Click::Flash
         } else {
             cfg.reaction
         };
-        b.burst(click, age);
+        if cfg.still && click == Click::Original && age < 0.4 {
+            let wave = (PI * age / 0.4).sin();
+            b.ring(O, 13.8 + cfg.strength * wave, b.accent, wave, cfg.width);
+        } else {
+            b.burst(click, age);
+        }
     }
     pub fn bursting(&self, cfg: crate::overlay::Config) -> bool {
         self.age() < cfg.click_ms as f32 / 1000.
@@ -940,6 +1041,138 @@ mod tests {
                     "duplicated animation {k:?} {choice:?}"
                 );
             }
+        }
+    }
+    #[test]
+    fn disabled_450_pointers_can_enable_clicks_without_restarting_trails() {
+        for name in ["DART", "PIXEL", "ION", "ORBIT", "SYSTEM", "INK"] {
+            let mut s = Settings {
+                scheme: name.into(),
+                trail_enabled: false,
+                ..Default::default()
+            };
+            assert_eq!(s.reaction(), Click::Off);
+            s.select_click(Click::Ripple);
+            let restored: Settings =
+                serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+            let cfg = Config::from(&restored, true);
+            assert!(cfg.enabled && !cfg.orbit && cfg.life == 0.);
+            assert_eq!(cfg.reaction, Click::Ripple);
+            s.select_click(Click::Off);
+            assert_eq!(s.reaction(), Click::Off);
+        }
+    }
+    #[test]
+    fn orbit_keeps_its_pulse_without_a_permanent_ring() {
+        let mut s = Settings {
+            scheme: "ORBIT".into(),
+            ..Default::default()
+        };
+        s.select_no_trail();
+        let c = Config::from(&s, true);
+        assert!(c.still && !c.orbit && c.reaction == Click::Original);
+        let mut m = Motion::default();
+        m.step(0., 0., 0., 0);
+        assert!(render_frame(&m, &s).data().iter().all(|v| *v == 0));
+        m.step(0., 0., 8., 1);
+        m.step(0., 0., 88., 1);
+        assert!(render_frame(&m, &s).data().iter().any(|v| *v != 0));
+    }
+    fn render_frame(m: &Motion, s: &Settings) -> tiny_skia::Pixmap {
+        let mut p = tiny_skia::Pixmap::new(640, 640).unwrap();
+        m.render(p.as_mut(), Config::from(s, true), true);
+        p
+    }
+
+    #[test]
+    fn dart_turn_keeps_both_wakes_on_the_vertical_leg() {
+        let mut m = Motion::default();
+        let mut s = settings(Dart);
+        s.trail_milliseconds = 330;
+        let mut t = 0.;
+        // Negative desktop coordinates on a secondary display. Move down, then left.
+        for i in 0..=12 {
+            m.step(-640., -400. + i as f32 * 15., t, 0);
+            t += 8.;
+        }
+        let before = render_frame(&m, &s);
+        for i in 1..=9 {
+            m.step(-640. - i as f32 * 16., -220., t, 0);
+            t += 8.;
+        }
+        let after = render_frame(&m, &s);
+        for row in [200, 235, 268] {
+            let peaks = |p: &tiny_skia::Pixmap, dx: u32| {
+                (0..40)
+                    .filter(|x| p.pixel(320 + dx + x, row).unwrap().alpha() > 25)
+                    .collect::<Vec<_>>()
+            };
+            let a = peaks(&before, 0);
+            let b = peaks(&after, 144);
+            assert!(a.len() >= 2 && a.last().unwrap() - a[0] > 12, "{a:?}");
+            for x in a {
+                assert!(
+                    b.iter().any(|q| q.abs_diff(x) <= 1),
+                    "wake slid at {x},{row} {b:?}"
+                );
+            }
+            assert!(peaks(&after, 0).is_empty(), "old path followed the pointer");
+        }
+    }
+    #[test]
+    fn no_trail_keeps_the_tip_and_all_reactions() {
+        for k in STYLES {
+            let mut s = settings(k);
+            s.no_trail.insert(s.scheme.clone());
+            let mut m = Motion::default();
+            for i in 0..=18 {
+                m.step(i as f32 * 10., 0., i as f64 * 8., 0);
+            }
+            let p = render_frame(&m, &s);
+            assert!(
+                p.pixel(320, 320).unwrap().alpha() > 0,
+                "missing hotspot {k:?}"
+            );
+            assert!(
+                p.pixels()
+                    .iter()
+                    .enumerate()
+                    .all(|(i, c)| c.alpha() == 0 || (i % 640).abs_diff(320) < 65),
+                "trail {k:?}"
+            );
+            let mut clicked = m;
+            clicked.step(180., 0., 152., 1);
+            clicked.step(180., 0., 224., 1);
+            s.clicks.insert(s.scheme.clone(), Click::Off);
+            let quiet = render_frame(&clicked, &s);
+            for choice in [Click::Original, Click::Flash, Click::Ripple, Click::Sparks] {
+                s.clicks.insert(s.scheme.clone(), choice);
+                assert_ne!(Config::from(&s, true).reaction, Click::Off);
+                assert!(
+                    quiet.data() != render_frame(&clicked, &s).data(),
+                    "{k:?} {choice:?}"
+                );
+            }
+        }
+    }
+    #[test]
+    fn desktop_marks_survive_a_right_angle_turn() {
+        let mut m = Motion::default();
+        for i in 0..=10 {
+            m.step(300., 10. + i as f32 * 14., i as f64 * 8., 0);
+        }
+        let points = |m: &Motion| {
+            let origin = m.history.back().unwrap().pos;
+            m.marks(240., 0.9, 8.)
+                .map(|(p, _, id)| (id, origin + p * 0.9))
+                .collect::<Vec<_>>()
+        };
+        let vertical = points(&m);
+        assert!(vertical.len() > 12);
+        m.step(200., 150., 88., 0);
+        let turn = points(&m);
+        for (i, p) in vertical {
+            assert!(turn.iter().any(|&(j, q)| i == j && (p - q).len() < 0.01));
         }
     }
     #[test]

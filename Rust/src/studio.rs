@@ -750,9 +750,9 @@ fn reaction_rect(i: usize) -> R {
     R(368 + i as i32 * 97, 695, 92, 32)
 }
 const EFFECTS: [R; 3] = [
-    R(593, 575, 78, 32),
-    R(677, 575, 78, 32),
-    R(761, 575, 84, 32),
+    R(593, 575, 96, 32),
+    R(695, 575, 68, 32),
+    R(769, 575, 76, 32),
 ];
 mod intake;
 mod profiles;
@@ -760,7 +760,6 @@ use intake::Intake;
 use profiles::{PROFILES, Profiles};
 struct Studio {
     library_tab: LibraryTab,
-    anchor: bool,
     preview_click: Option<f32>,
     profiles: Profiles,
     intake: Option<Intake>,
@@ -830,7 +829,6 @@ impl Studio {
         Self {
             profiles: Profiles::load(),
             library_tab: LibraryTab::for_pack(chosen),
-            anchor: false,
             preview_click: None,
             intake: None,
             follow: true,
@@ -1001,9 +999,10 @@ impl Studio {
     fn reactions(&self) -> impl Iterator<Item = (Click, R, &'static str)> {
         let custom = self
             .draft
-            .signature()
+            .kind()
+            .filter(|_| self.draft.effect_orbit.is_none() || !self.draft.trail_enabled)
             .map(Kind::reaction)
-            .or_else(|| self.draft.orbit().then_some("Пульс"));
+            .or_else(|| self.draft.has_pulse().then_some("Пульс"));
         CLICKS
             .into_iter()
             .enumerate()
@@ -1056,11 +1055,9 @@ impl Studio {
                 v.push(SIGNATURE)
             }
             v.extend(EFFECTS);
-            if self.draft.trail_enabled || self.draft.plain_arrow() {
-                v.extend(self.reactions().map(|(_, r, _)| r));
-                if self.role == 0 && self.draft.reaction() != Click::Off {
-                    v.push(TRY_CLICK);
-                }
+            v.extend(self.reactions().map(|(_, r, _)| r));
+            if self.role == 0 && self.draft.reaction() != Click::Off {
+                v.push(TRY_CLICK);
             }
             v.extend([R(872, 618, 214, 31), R(872, 656, 214, 31)]);
             if !ROLES.iter().all(|r| self.pack().paths.contains_key(r.key)) {
@@ -1127,6 +1124,12 @@ impl Studio {
                 clicks.insert(style.scheme.clone(), *value);
             }
             style.clicks = clicks;
+            let mut hidden = self.draft.no_trail.clone();
+            hidden.remove(&style.scheme);
+            if style.no_trail.contains(&style.scheme) {
+                hidden.insert(style.scheme.clone());
+            }
+            style.no_trail = hidden;
             self.draft = style;
             self.hex = fmt_hex(&self.draft);
             self.hex_edit = false;
@@ -1137,15 +1140,11 @@ impl Studio {
         self.draft.pack_name = self.pack().name.clone();
         if i < BUILTINS {
             self.draft.scheme = self.pack().name.clone();
-            if let Some(classic) = self.draft.classic() {
-                if !same {
+            if self.draft.plain_arrow() {
+                if let Some(classic) = self.draft.classic().filter(|_| !same) {
                     self.color(classic.color());
                 }
-                self.draft.trail_enabled = self
-                    .draft
-                    .clicks
-                    .get(&self.draft.scheme)
-                    .is_some_and(|c| *c != Click::Off);
+                self.draft.select_no_trail();
             } else {
                 if let Some(kind) = self.draft.kind().filter(|_| !same) {
                     let [_, r, g, b] = kind.accent().to_be_bytes();
@@ -1157,7 +1156,12 @@ impl Studio {
             }
         } else {
             self.draft.scheme = "SYSTEM".into();
-            self.draft.trail_enabled = false;
+            self.draft.trail_enabled = self.draft.plain_arrow()
+                && self
+                    .draft
+                    .clicks
+                    .get("SYSTEM")
+                    .is_some_and(|c| *c != Click::Off);
         }
         self.status = "НАСТРОЙ КУРСОР И ПРИМЕНИ".into();
     }
@@ -1200,18 +1204,8 @@ impl Studio {
     }
     fn sync_motion(&mut self) {
         self.profiles.refresh(true);
-        let mut cfg = self.profiles.effective(&self.settings);
+        let cfg = self.profiles.effective(&self.settings);
         let running = self.active && !self.profiles.paused;
-        let need_anchor = running && cfg.signature().is_some_and(Kind::moving_body);
-        if need_anchor != self.anchor {
-            match model::runtime_arrow(need_anchor.then_some(&cfg)) {
-                Ok(()) => self.anchor = need_anchor,
-                Err(e) => {
-                    cfg.trail_enabled = false;
-                    self.status = e.to_string();
-                }
-            }
-        }
         self.engine.update(&cfg, running);
     }
     fn apply(&mut self) -> Res<()> {
@@ -1228,7 +1222,6 @@ impl Studio {
         }
         self.engine.update(&self.settings, false);
         let result = model::apply_with(&next, self.pack(), || next.save());
-        self.anchor = false;
         if result.is_ok() {
             self.settings = next.clone();
             self.draft = next;
@@ -1244,7 +1237,6 @@ impl Studio {
             self.sync_motion();
             return Err(e);
         }
-        self.anchor = false;
         self.active = false;
         if persist {
             self.settings.enabled = false;
@@ -1258,11 +1250,6 @@ impl Studio {
     }
     fn finish_exit(&mut self) {
         self.engine.update(&self.settings, false);
-        if self.active && self.anchor && self.settings.keep_default && !self.force_restore {
-            if let Err(e) = model::runtime_arrow(None) {
-                crate::updater::error_message(&e.to_string());
-            }
-        }
         if self.active
             && model::should_restore_on_exit(self.settings.keep_default, self.force_restore)
         {
@@ -1891,38 +1878,28 @@ impl Studio {
                 c.button(
                     SIGNATURE,
                     "Оригинал",
-                    signature.is_some(),
+                    signature.is_some() && !self.draft.without_trail(),
                     false,
                     SIGNATURE.hit(self.hover.0, self.hover.1),
                 );
             }
-            if self.draft.trail_enabled || self.draft.plain_arrow() {
-                c.text(R(300, 695, 65, 32), "Клик", 14, TEXT, true, DT_LEFT);
-                for (choice, r, label) in self.reactions() {
-                    c.button(
-                        r,
-                        label,
-                        self.draft.reaction() == choice,
-                        false,
-                        r.hit(self.hover.0, self.hover.1),
-                    );
-                }
+            c.text(R(300, 695, 65, 32), "Клик", 14, TEXT, true, DT_LEFT);
+            for (choice, r, label) in self.reactions() {
+                c.button(
+                    r,
+                    label,
+                    self.draft.reaction() == choice,
+                    false,
+                    r.hit(self.hover.0, self.hover.1),
+                );
             }
             let orbit = self.draft.orbit();
             for (i, r) in EFFECTS.iter().enumerate() {
                 c.button(
                     *r,
-                    [
-                        if self.draft.classic().is_some() {
-                            "Без следа"
-                        } else {
-                            "Выкл"
-                        },
-                        "След",
-                        "Кольцо",
-                    ][i],
-                    signature.is_none()
-                        && i == if !self.draft.trail_enabled || self.draft.plain_arrow() {
+                    ["Без следа", "След", "Кольцо"][i],
+                    (signature.is_none() || self.draft.without_trail())
+                        && i == if !self.draft.trail_enabled || self.draft.without_trail() {
                             0
                         } else if orbit {
                             2
@@ -1933,15 +1910,11 @@ impl Studio {
                     r.hit(self.hover.0, self.hover.1),
                 );
             }
-            let effect = self.draft.trail_enabled && !self.draft.plain_arrow();
+            let effect = self.draft.trail_enabled && !self.draft.without_trail();
             if !effect {
                 c.text(
                     R(300, 655, 550, 25),
-                    if self.draft.plain_arrow() {
-                        "Здесь можно добавить эффект только при нажатии."
-                    } else {
-                        "Включите эффект, чтобы настроить движение"
-                    },
+                    "Выберите анимацию клика или оставьте её выключенной.",
                     14,
                     MUTED,
                     false,
@@ -2472,22 +2445,7 @@ impl Studio {
                     self.preview_click,
                 );
             }
-            if self.draft.signature().is_some_and(Kind::moving_body) {
-                let dot = Settings {
-                    scheme: "ORBIT".into(),
-                    accent: self.draft.accent,
-                    pointer_size: self.draft.pointer_size,
-                    ..Default::default()
-                };
-                c.glyph(
-                    R(x as i32 - 16, y as i32 - 16, 32, 32),
-                    &dot,
-                    &self.packs[1],
-                    "Arrow",
-                    0.,
-                    deep,
-                );
-            } else {
+            if self.draft.signature().is_none() {
                 let (hx, hy) = self
                     .pack()
                     .paths
@@ -2539,13 +2497,13 @@ impl Studio {
                     0 => !ROLES.iter().all(|r| self.pack().paths.contains_key(r.key)),
                     1 => {
                         self.draft.trail_enabled
-                            && !self.draft.plain_arrow()
+                            && !self.draft.without_trail()
                             && !self.draft.orbit()
                             && self.draft.signature().is_none()
                     }
                     2 => {
                         self.draft.trail_enabled
-                            && !self.draft.plain_arrow()
+                            && !self.draft.without_trail()
                             && !self.draft.orbit()
                             && !matches!(
                                 self.draft.signature(),
@@ -2554,7 +2512,7 @@ impl Studio {
                     }
                     3 => {
                         self.draft.trail_enabled
-                            && !self.draft.plain_arrow()
+                            && !self.draft.without_trail()
                             && !matches!(
                                 self.draft.signature(),
                                 Some(Kind::Glider | Kind::Salem | Kind::Slime)
@@ -2645,41 +2603,32 @@ impl Studio {
                     }
                     return;
                 }
-                if self.draft.trail_enabled || self.draft.plain_arrow() {
-                    let choice = self
-                        .reactions()
-                        .find(|(_, r, _)| r.hit(x, y))
-                        .map(|(choice, _, _)| choice);
-                    if let Some(choice) = choice {
-                        self.draft.clicks.insert(self.draft.scheme.clone(), choice);
-                        if self.draft.plain_arrow() {
-                            self.draft.trail_enabled = choice != Click::Off;
-                        }
-                        self.try_click();
-                        return;
-                    }
-                    if self.role == 0 && self.draft.reaction() != Click::Off && TRY_CLICK.hit(x, y)
-                    {
-                        self.try_click();
-                        return;
-                    }
+                let choice = self
+                    .reactions()
+                    .find(|(_, r, _)| r.hit(x, y))
+                    .map(|(choice, _, _)| choice);
+                if let Some(choice) = choice {
+                    self.draft.select_click(choice);
+                    self.try_click();
+                    return;
+                }
+                if self.role == 0 && self.draft.reaction() != Click::Off && TRY_CLICK.hit(x, y) {
+                    self.try_click();
+                    return;
                 }
                 if self.draft.kind().is_some() && SIGNATURE.hit(x, y) {
+                    self.draft.no_trail.remove(&self.draft.scheme);
                     self.draft.effect_orbit = None;
                     self.draft.trail_enabled = true;
                     self.try_click();
                     return;
                 }
                 if let Some(i) = EFFECTS.iter().position(|r| r.hit(x, y)) {
-                    self.draft.trail_enabled = i != 0;
-                    if i == 0 && self.draft.classic().is_some() {
-                        self.draft.effect_orbit = None;
-                        self.draft.trail_enabled = self
-                            .draft
-                            .clicks
-                            .get(&self.draft.scheme)
-                            .is_some_and(|c| *c != Click::Off);
-                    } else if i != 0 {
+                    if i == 0 {
+                        self.draft.select_no_trail();
+                    } else {
+                        self.draft.no_trail.remove(&self.draft.scheme);
+                        self.draft.trail_enabled = true;
                         self.draft.effect_orbit = Some(i == 2);
                     }
                     return;
@@ -4028,6 +3977,19 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         SendMessageW(hwnd, WM_LBUTTONUP, 0, lp);
                     };
                     click(TABS[0]);
+                    // A 4.5.0 user who disabled effects should see the click row
+                    // and be able to use it without turning the trail back on.
+                    click(tile(2));
+                    STATE.with(|s| s.borrow_mut().as_mut().unwrap().draft.trail_enabled = false);
+                    click(reaction_rect(2));
+                    if !STATE.with(|s| {
+                        let state = s.borrow();
+                        let draft = &state.as_ref().unwrap().draft;
+                        draft.without_trail() && draft.reaction() == Click::Ripple
+                    }) {
+                        return Err("Restoring a click from an old disabled preset failed".into());
+                    }
+                    click(SIGNATURE);
                     for (n, kind) in crate::motion::STYLES.into_iter().enumerate() {
                         click(tile(n + 2));
                         for (i, choice) in CLICKS.into_iter().enumerate() {
@@ -4042,6 +4004,19 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                                 return Err(format!("Preview selection {kind:?}/{choice:?} failed").into());
                             }
                         }
+                        click(reaction_rect(0));
+                        click(EFFECTS[0]);
+                        click(TRY_CLICK);
+                        if !STATE.with(|s| {
+                            let state = s.borrow();
+                            let ui = state.as_ref().unwrap();
+                            let cfg = Config::from(&ui.draft, true);
+                            cfg.kind == Some(kind) && cfg.enabled && cfg.life == 0.
+                                && cfg.reaction == Click::Original && ui.preview_click.is_some()
+                        }) {
+                            return Err(format!("Click only {kind:?} failed").into());
+                        }
+                        click(SIGNATURE);
                     }
                     click(TABS[1]);
                     for (i, kind) in crate::classic::ALL.into_iter().enumerate() {
@@ -4094,7 +4069,7 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         }
                     }
                     report.push(format!(
-                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; 10 x 5 click controls PASS; 6 classic arrows PASS",
+                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
                         m.rcMonitor.right - m.rcMonitor.left,
                         m.rcMonitor.bottom - m.rcMonitor.top,
                         pct,
@@ -4141,6 +4116,8 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
         ui.scale = pct;
         let request = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
         let mode = request.strip_prefix("en-").unwrap_or(&request);
+        let no_trail = mode.ends_with("-no-trail");
+        let mode = mode.trim_end_matches("-no-trail");
         if mode == "import" {
             let path = model::app_dir().join("TestCursors/ION");
             ui.intake = Some(Intake::example(path, ui.pack().clone())?);
@@ -4149,6 +4126,9 @@ pub fn preview_file(path: &std::path::Path) -> Res<()> {
                 && (Kind::from(&p.name).is_some() || Classic::from(&p.name).is_some())
         }) {
             ui.select_pack(i);
+            if no_trail {
+                ui.draft.select_no_trail();
+            }
             ui.paused = Some(2.24);
         } else if mode == "orbit" {
             ui.select_pack(1);

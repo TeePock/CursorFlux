@@ -87,6 +87,7 @@ pub struct Settings {
     pub pack_name: String,
     pub pack_id: Option<String>,
     pub trail_enabled: bool,
+    pub no_trail: std::collections::BTreeSet<String>,
     pub enabled: bool,
     pub suspend_fullscreen: bool,
     pub overrides: BTreeMap<String, String>,
@@ -113,6 +114,7 @@ impl Default for Settings {
             pack_name: "ION".into(),
             pack_id: None,
             trail_enabled: true,
+            no_trail: Default::default(),
             enabled: false,
             suspend_fullscreen: true,
             overrides: BTreeMap::new(),
@@ -128,8 +130,12 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn without_trail(&self) -> bool {
+        self.effect_orbit.is_none()
+            && (self.classic().is_some() || self.no_trail.contains(&self.scheme))
+    }
     pub fn orbit(&self) -> bool {
-        self.effect_orbit.unwrap_or(self.scheme == "ORBIT")
+        !self.without_trail() && self.effect_orbit.unwrap_or(self.scheme == "ORBIT")
     }
     pub fn load() -> Res<Self> {
         let p = app_dir().join("settings.json");
@@ -596,6 +602,7 @@ pub fn export_zip(path: &Path, s: &Settings, pack: &Pack) -> Res<()> {
         clean.ui_scale = 0;
         clean.pack_name.clear();
         clean.clicks.retain(|name, _| name == &clean.scheme);
+        clean.no_trail.retain(|name| name == &clean.scheme);
         clean.pack_id = None;
         clean.english = false;
         zip.start_file("cursorflux-v1.json", SimpleFileOptions::default())?;
@@ -772,32 +779,30 @@ fn previous_paths() -> Res<Option<Paths>> {
         Ok(None)
     }
 }
-/// Keep the complete .cur on disk and in the registry. Only the live Arrow
-/// slot needs a hardware aim point while the companion draws a moving body.
-pub fn runtime_arrow(anchor: Option<&Settings>) -> Res<()> {
+// Only the live Arrow slot is replaced. The complete static CUR stays on disk
+// and in the registry, so SPI_SETCURSORS always brings back a usable pointer.
+fn runtime_arrow(mask: bool) -> Res<()> {
     let paths = previous_paths()?.ok_or("Missing active pointer map")?;
     let arrow = &paths["Arrow"];
     let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Control Panel\Cursors")?;
-    if PathBuf::from(key.get_value::<String, _>("Arrow")?) != *arrow {
+    if Path::new(&key.get_value::<String, _>("Arrow")?) != arrow {
         return Err("Windows cursor changed outside CursorFlux".into());
     }
-    let h = if let Some(s) = anchor {
-        let dot = Settings {
-            scheme: "ORBIT".into(),
-            accent: s.accent,
-            pointer_size: s.pointer_size,
-            ..Default::default()
-        };
-        let temp = storage_for(&app_dir()).join(format!("aim-{}.cur", now_id()));
-        let mut file = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&temp)?;
-        let result = file.write_all(&crate::art::cur("Arrow", &dot, 0.));
-        drop(file);
-        let cursor = result.map(|_| unsafe { LoadCursorFromFileW(pathwide(&temp).as_ptr()) });
-        let _ = fs::remove_file(temp);
-        cursor?
+    let h = if mask {
+        // Monochrome AND=1, XOR=0 leaves every screen pixel untouched.
+        let and_bits = [0xffu8; 128];
+        let xor_bits = [0u8; 128];
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::CreateCursor(
+                std::ptr::null_mut(),
+                0,
+                0,
+                32,
+                32,
+                and_bits.as_ptr().cast(),
+                xor_bits.as_ptr().cast(),
+            )
+        }
     } else {
         unsafe { LoadCursorFromFileW(pathwide(arrow).as_ptr()) }
     };
@@ -812,6 +817,98 @@ pub fn runtime_arrow(anchor: Option<&Settings>) -> Res<()> {
         }
     }
     Ok(())
+}
+// An out-of-process reader survives an abort, unlike Drop. It never writes
+// registry values and only reloads the current Windows scheme on a broken pipe.
+pub fn watch_arrow() -> Res<()> {
+    use std::io::Read;
+    let mut pipe = io::stdin().lock();
+    let mut byte = [0];
+    pipe.read_exact(&mut byte)?;
+    if byte != *b"A" {
+        return Err("Invalid guard request".into());
+    }
+    let mut out = io::stdout().lock();
+    out.write_all(b"R")?;
+    out.flush()?;
+    if pipe.read_exact(&mut byte).is_err() || byte != *b"D" {
+        reload_scheme()?;
+    }
+    Ok(())
+}
+fn reload_scheme() -> Res<()> {
+    if unsafe { SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0) } == 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(())
+}
+pub struct ArrowGuard {
+    watcher: std::process::Child,
+    masked: bool,
+}
+impl ArrowGuard {
+    pub fn start() -> Res<Self> {
+        use std::{
+            io::Read,
+            process::{Command, Stdio},
+        };
+        let mut watcher = Command::new(std::env::current_exe()?)
+            .arg("--watch-arrow")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        watcher.stdin.as_mut().unwrap().write_all(b"A")?;
+        let mut response = [0];
+        watcher.stdout.take().unwrap().read_exact(&mut response)?;
+        if response != *b"R" {
+            return Err("Arrow recovery unavailable".into());
+        }
+        Ok(Self {
+            watcher,
+            masked: false,
+        })
+    }
+    pub fn mask(&mut self) -> Res<()> {
+        if !self.masked {
+            if self.watcher.try_wait()?.is_some() {
+                return Err("Arrow guard exited".into());
+            }
+            runtime_arrow(true)?;
+            self.masked = true;
+        }
+        Ok(())
+    }
+    pub fn restore(&mut self) -> Res<()> {
+        if self.masked {
+            runtime_arrow(false).or_else(|_| reload_scheme())?;
+            self.masked = false;
+        }
+        Ok(())
+    }
+    // Disposable Windows integration test. Closing the pipe without a "D"
+    // exercises the same recovery path as an unexpected parent exit.
+    pub fn test_disconnect(mut self) -> Res<()> {
+        drop(self.watcher.stdin.take());
+        if !self.watcher.wait()?.success() {
+            return Err("Cursor recovery process failed".into());
+        }
+        self.masked = false;
+        Ok(())
+    }
+    pub fn alive(&mut self) -> bool {
+        matches!(self.watcher.try_wait(), Ok(None))
+    }
+}
+impl Drop for ArrowGuard {
+    fn drop(&mut self) {
+        if self.restore().is_ok()
+            && let Some(pipe) = self.watcher.stdin.as_mut()
+        {
+            let _ = pipe.write_all(b"D");
+        }
+        drop(self.watcher.stdin.take());
+        let _ = self.watcher.wait();
+    }
 }
 fn rollback_rows(
     rows: Vec<Backup>,
@@ -1202,6 +1299,8 @@ mod portable_tests {
         };
         s.clicks.insert("PIXEL".into(), Click::Sparks);
         s.clicks.insert("NOVA".into(), Click::Off);
+        s.no_trail.insert("NOVA".into());
+        s.no_trail.insert("PIXEL".into());
         let path = root.join("click.zip");
         let p = catalog().into_iter().find(|p| p.name == s.scheme).unwrap();
         export_zip(&path, &s, &p).unwrap();
@@ -1211,6 +1310,8 @@ mod portable_tests {
         assert_eq!(style.reaction(), Click::Sparks);
         assert_eq!(style.click_ms, 520);
         assert_eq!(style.clicks.len(), 1);
+        assert!(style.without_trail());
+        assert_eq!(style.no_trail.len(), 1);
         TEST_ROOT.with(|v| *v.borrow_mut() = None);
         fs::remove_dir_all(root).unwrap();
     }

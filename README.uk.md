@@ -4,11 +4,13 @@
 
 Налаштуйте всі 17 вказівників Windows 10 і 11 x64. Виберіть готовий курсор або імпортуйте власний набір. Рух і реакцію на натискання можна переглянути до застосування.
 
-[Завантажити 4.5.0](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.0)
+[Завантажити 4.5.1](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.1)
 
 ## 10 нових анімованих вказівників
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART і NOVA в русі та під час натискання](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+У **4.5.1** після різкого повороту попередні ділянки сліду залишаються на місці, а обидві половинки DART мають спільне вістря. Щоб залишити лише анімацію натискання, виберіть **No trail** та натисніть **Test click**. [Переглянути налаштування](docs/screenshots/en-dart-no-trail.png).
 
 На вкладці **Motion** кожен новий вказівник має власну реакцію на натискання. SALEM показує лапку, а NOVA запалює зірку. Можна вибрати спалах, хвилю чи іскри або вимкнути ефект. Для PIXEL за замовчуванням увімкнено невеликий спалах. Задайте тривалість від 150 до 650 мс і натисніть **Test click**.
 
@@ -26,11 +28,11 @@
 
 Для звичайного запуску не потрібні інсталятор, Rust, Cargo, .NET чи права адміністратора.
 
-**Уже користуєтеся 4.4.1?** Натисніть **Check for updates** на верхній панелі.
+**Уже користуєтеся 4.5.0?** Натисніть **Check for updates** на верхній панелі.
 
 ## Інтерфейс CursorFlux
 
-[![CursorFlux 4.5.0 з вибраним вказівником NOVA та налаштуваннями анімації натискання](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[![CursorFlux 4.5.1 з вибраним вказівником NOVA та налаштуваннями анімації натискання](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
 | Кільце ORBIT і пульсація при натисканні | Призначення файлів CUR і ANI для 17 ролей | Автозапуск і масштаб інтерфейсу |
 | --- | --- | --- |

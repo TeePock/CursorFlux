@@ -1,16 +1,18 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.5.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.5.1-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
 Customize all 17 Windows pointers on Windows 10 and 11 x64. Pick a built-in design, import a pack, or try a click effect in the preview before applying it.
 
-[Download v4.5.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.0)
+[Download v4.5.1 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.1)
 
 ## 10 new animated pointers
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART and NOVA moving and reacting to clicks](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+In **4.5.1**, sharp turns leave the previous trail in place. Both sides of DART share one tip. Select **No trail** to keep just the click animation, then use **Test click** to preview it. [See the controls](docs/screenshots/en-dart-no-trail.png).
 
 In **Motion**, each new pointer has its own click animation. Try SALEM’s paw or NOVA’s starburst, switch to **Flash**, **Ripple** or **Sparks**, or turn clicks off. PIXEL starts with a small flash. Set the duration from 150 to 650 ms and press **Test click**.
 
@@ -23,16 +25,16 @@ In **Motion**, each new pointer has its own click animation. Try SALEM’s paw o
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.5.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.5.1-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
 
-**Already using 4.4.1?** Select **Check for updates** in the title bar.
+**Already using 4.5.0?** Select **Check for updates** in the title bar.
 
 ## Inside CursorFlux
 
-[![CursorFlux 4.5.0 with NOVA selected and the click animation controls visible](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[![CursorFlux 4.5.1 with NOVA selected and the click animation controls visible](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
 | ORBIT ring and click pulse | Assign CUR and ANI files to 17 pointers | Startup and interface scale |
 | --- | --- | --- |

@@ -71,7 +71,7 @@ impl Settings {
         Classic::from(&self.scheme)
     }
     pub fn plain_arrow(&self) -> bool {
-        self.classic().is_some() && self.effect_orbit.is_none()
+        self.kind().is_none() && self.without_trail()
     }
 }
 

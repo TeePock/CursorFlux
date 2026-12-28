@@ -4,11 +4,13 @@
 
 Настройте все 17 указателей Windows 10 и 11 x64. Выберите готовый курсор или импортируйте свой набор. Движение и реакцию на клик можно посмотреть до применения.
 
-[Скачать 4.5.0](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip.sha256) · [Что нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.0)
+[Скачать 4.5.1](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip.sha256) · [Что нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.1)
 
 ## 10 новых живых курсоров
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART и NOVA в движении и при клике](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+В **4.5.1** при резком повороте старые участки следа остаются на месте, а обе половинки DART сходятся в одной точке. Чтобы оставить только анимацию нажатия, выберите **«Без следа»** и нажмите **«Проверить клик»**. [Посмотреть настройки](docs/screenshots/dart-no-trail.png).
 
 На вкладке **«Живые»** у каждого нового курсора своя реакция на клик. SALEM показывает лапку, а NOVA зажигает звезду. Можно выбрать **«Вспышку»**, **«Волну»**, **«Искры»** или отключить эффект. У PIXEL по умолчанию стоит небольшая вспышка. Задайте длительность от 150 до 650 мс и нажмите **«Проверить клик»**.
 
@@ -26,11 +28,11 @@
 
 При обычном запуске установка Rust, Cargo, .NET и права администратора не нужны.
 
-**Уже пользуетесь 4.4.1?** Нажмите **«Проверить обновления»** на верхней панели.
+**Уже пользуетесь 4.5.0?** Нажмите **«Проверить обновления»** на верхней панели.
 
 ## Как выглядит CursorFlux
 
-[![CursorFlux 4.5.0 с выбранным курсором SALEM и настройками анимации клика](docs/screenshots/studio.png)](docs/screenshots/studio.png)
+[![CursorFlux 4.5.1 с выбранным курсором SALEM и настройками анимации клика](docs/screenshots/studio.png)](docs/screenshots/studio.png)
 
 | Кольцо ORBIT и пульс при клике | Назначение файлов CUR и ANI для 17 ролей | Автозапуск и масштаб интерфейса |
 | --- | --- | --- |

@@ -49,7 +49,11 @@ impl Config {
             fullscreen: s.suspend_fullscreen,
             rgb: s.rgb(),
             size: s.pointer_size as f32,
-            life: s.trail_milliseconds as f32,
+            life: if s.without_trail() {
+                0.
+            } else {
+                s.trail_milliseconds as f32
+            },
             width: s.trail_width,
             smooth: s.smoothness,
             response: s.orbit_response as f32,
@@ -61,7 +65,7 @@ impl Config {
 impl Config {
     fn side(self) -> i32 {
         if self.kind.is_some() {
-            352
+            if self.life > 0. { 640 } else { 192 }
         } else if self.orbit || self.still {
             144
         } else {
@@ -77,15 +81,39 @@ pub struct Stats {
     pub max_gap_us: AtomicU64,
     pub intervals: std::sync::Mutex<Vec<u64>>,
 }
+// Serialized with apply/reset so a late frame cannot mask a newly applied CUR.
+struct Shared {
+    config: Config,
+    revision: u64,
+    guard: Option<crate::model::ArrowGuard>,
+}
+impl Shared {
+    fn release(&mut self) {
+        self.guard = None;
+    }
+    fn claim(&mut self, revision: u64) -> Res<()> {
+        if self.revision == revision && self.config.active && self.config.kind.is_some() {
+            if self.guard.is_none() {
+                self.guard = Some(crate::model::ArrowGuard::start()?);
+            }
+            self.guard.as_mut().unwrap().mask()?;
+        }
+        Ok(())
+    }
+}
 pub struct Engine {
-    cfg: Arc<RwLock<Config>>,
+    cfg: Arc<RwLock<Shared>>,
     stop: Arc<AtomicBool>,
     join: Option<thread::JoinHandle<()>>,
     pub stats: Arc<Stats>,
 }
 impl Engine {
     pub fn start(config: Config, synthetic: bool) -> Self {
-        let cfg = Arc::new(RwLock::new(config));
+        let cfg = Arc::new(RwLock::new(Shared {
+            config,
+            revision: 0,
+            guard: None,
+        }));
         let stop = Arc::new(AtomicBool::new(false));
         let stats = Arc::new(Stats::default());
         let a = cfg.clone();
@@ -94,7 +122,9 @@ impl Engine {
         let join = thread::Builder::new()
             .name("CursorFlux-Overlay".into())
             .spawn(move || {
-                if let Err(e) = run(a, b, c.clone(), synthetic) {
+                let result = run(a.clone(), b, c.clone(), synthetic);
+                a.write().unwrap_or_else(|e| e.into_inner()).release();
+                if let Err(e) = result {
                     c.errors.fetch_add(1, Ordering::Relaxed);
                     let _ = std::fs::write(
                         crate::model::app_dir().join("overlay-error.txt"),
@@ -111,7 +141,15 @@ impl Engine {
         }
     }
     pub fn update(&self, s: &Settings, active: bool) {
-        *self.cfg.write().unwrap_or_else(|e| e.into_inner()) = Config::from(s, active);
+        let config = Config::from(s, active);
+        let mut state = self.cfg.write().unwrap_or_else(|e| e.into_inner());
+        if config != state.config || !active {
+            state.release();
+            state.config = config;
+            // A re-apply can toggle off/on between two render ticks.
+            state.revision = state.revision.wrapping_add(1);
+        }
+        drop(state);
         if let Some(h) = &self.join {
             h.thread().unpark();
         }
@@ -270,6 +308,23 @@ impl Surface {
                 ULW_ALPHA,
             ) != 0
         }
+    }
+}
+/// Probe the actual shared Windows Arrow, including its monochrome AND/XOR mask.
+/// Only used by --test-live on a disposable desktop.
+pub fn native_arrow_visible() -> Res<bool> {
+    unsafe {
+        let mut target = Surface::new(64)?;
+        const BG: u32 = 0xff314257;
+        target.pixels().fill(BG);
+        let arrow = LoadCursorW(null_mut(), IDC_ARROW);
+        if arrow.is_null()
+            || DrawIconEx(target.dc, 0, 0, arrow, 64, 64, 0, null_mut(), DI_NORMAL) == 0
+        {
+            return Err(io::Error::last_os_error().into());
+        }
+        GdiFlush();
+        Ok(target.pixels().iter().any(|p| (p ^ BG) & 0x00ffffff != 0))
     }
 }
 impl Drop for Surface {
@@ -568,7 +623,7 @@ unsafe fn is_fullscreen(hwnd: HWND, p: POINT) -> bool {
     }
 }
 fn run(
-    shared: Arc<RwLock<Config>>,
+    shared: Arc<RwLock<Shared>>,
     stop: Arc<AtomicBool>,
     stats: Arc<Stats>,
     synthetic: bool,
@@ -598,7 +653,10 @@ fn run(
         if hwnd.is_null() {
             return Err(io::Error::last_os_error().into());
         }
-        let mut config = *shared.read().unwrap_or_else(|e| e.into_inner());
+        let (mut config, mut revision) = {
+            let state = shared.read().unwrap_or_else(|e| e.into_inner());
+            (state.config, state.revision)
+        };
         let mut surface = Surface::new(config.side())?;
         // High resolution kernel timer: the UI's modal moving/resizing loop is a different thread.
         let timer = CreateWaitableTimerExW(null(), null(), 0x2, 0x1F0003);
@@ -623,6 +681,8 @@ fn run(
         let mut trail = Trail::default();
         let mut motion = Motion::default();
         let mut was_arrow = false;
+        let mut claimed = false;
+        let mut failed = false;
         let mut last_animation = 0.;
         let mut visible = false;
         let mut prev_frame: Option<OrbitFrame> = None;
@@ -650,8 +710,14 @@ fn run(
             stats
                 .max_gap_us
                 .fetch_max(delta.as_micros() as u64, Ordering::Relaxed);
-            let fresh = *shared.read().unwrap_or_else(|e| e.into_inner());
-            if fresh != config {
+            let (fresh, next_revision) = {
+                let state = shared.read().unwrap_or_else(|e| e.into_inner());
+                (state.config, state.revision)
+            };
+            if next_revision != revision {
+                revision = next_revision;
+                claimed = false;
+                failed = false;
                 if config.side() != fresh.side() {
                     surface = Surface::new(fresh.side())?;
                 }
@@ -689,6 +755,14 @@ fn run(
                 fg = new_fg;
                 check = now;
                 fullscreen = config.fullscreen && !synthetic && is_fullscreen(fg, p);
+                if claimed {
+                    let mut state = shared.write().unwrap_or_else(|e| e.into_inner());
+                    if !state.guard.as_mut().is_some_and(|guard| guard.alive()) {
+                        state.release();
+                        claimed = false;
+                        last_animation = 0.;
+                    }
+                }
             }
             if !config.active
                 || !config.enabled
@@ -696,7 +770,12 @@ fn run(
                 || ci.flags & 1 == 0
                 || ci.flags & 2 != 0
                 || fullscreen
+                || failed
             {
+                if claimed {
+                    shared.write().unwrap_or_else(|e| e.into_inner()).release();
+                    claimed = false;
+                }
                 if visible {
                     ShowWindow(hwnd, SW_HIDE);
                     visible = false;
@@ -709,7 +788,7 @@ fn run(
                 if !config.active || !config.enabled {
                     CancelWaitableTimer(timer);
                     loop {
-                        let fresh = *shared.read().unwrap_or_else(|e| e.into_inner());
+                        let fresh = shared.read().unwrap_or_else(|e| e.into_inner()).config;
                         if stop.load(Ordering::Acquire) || (fresh.active && fresh.enabled) {
                             break;
                         }
@@ -738,22 +817,24 @@ fn run(
             };
             let arrow = synthetic
                 || (config.kind.is_some() && ci.hCursor == LoadCursorW(null_mut(), IDC_ARROW));
+            if arrow != was_arrow && config.kind.is_some() {
+                // Starting an Arrow after a link / I-beam must not inherit its path.
+                motion = Motion::default();
+                last_animation = 0.;
+                was_arrow = arrow;
+            }
             let had_burst = motion.bursting(config);
             motion.step(p.x as f32, p.y as f32, now, buttons);
             let burst = motion.bursting(config);
             let mut draw = if config.still {
                 false
             } else if let Some(kind) = config.kind {
-                if arrow != was_arrow {
-                    last_animation = 0.;
-                }
-                was_arrow = arrow;
                 if !arrow && !burst {
                     false
                 } else {
                     // Avoid presenting unchanged pixels while the pointer is stationary.
                     let interval = match kind {
-                        Kind::Ribbon | Kind::Koi | Kind::Nova | Kind::Slime => 32.,
+                        Kind::Koi | Kind::Slime => 32.,
                         _ => f64::INFINITY,
                     };
                     if visible
@@ -830,7 +911,25 @@ fn run(
                     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                     visible = true;
                 }
+                // Never hide the native pointer before its replacement is on screen.
+                if !synthetic && arrow && !claimed {
+                    let mut state = shared.write().unwrap_or_else(|e| e.into_inner());
+                    if let Err(e) = state.claim(revision) {
+                        state.release();
+                        failed = true;
+                        stats.errors.fetch_add(1, Ordering::Relaxed);
+                        let _ = std::fs::write(
+                            crate::model::app_dir().join("overlay-error.txt"),
+                            e.to_string(),
+                        );
+                    }
+                    claimed = state.guard.is_some() && state.revision == revision;
+                }
             } else {
+                shared.write().unwrap_or_else(|e| e.into_inner()).release();
+                claimed = false;
+                ShowWindow(hwnd, SW_HIDE);
+                visible = false;
                 stats.errors.fetch_add(1, Ordering::Relaxed);
             }
             last_pos = (p.x, p.y);

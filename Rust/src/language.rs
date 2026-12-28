@@ -16,7 +16,7 @@ pub fn label(text: &str, english: bool) -> &str {
         "Графит с цветной насечкой" => "Graphite with an accent cut",
         "ЦВЕТ ДЕТАЛИ" => "ACCENT COLOR",
         "Цвет по умолчанию" => "Default color",
-        "Без следа" => "None",
+        "Без следа" => "No trail",
         "Выберите анимацию клика или оставьте её выключенной." => {
             "Choose a click animation or leave it off."
         }

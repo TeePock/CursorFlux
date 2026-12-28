@@ -4,11 +4,13 @@
 
 Personaliza los 17 punteros de Windows 10 y 11 x64. Elige un diseño o importa tu propio paquete. Prueba el movimiento y la reacción al clic en la vista previa antes de aplicar los cambios.
 
-[Descargar 4.5.0](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.0/CursorFlux-4.5.0-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.0)
+[Descargar 4.5.1](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.1/CursorFlux-4.5.1-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.1)
 
 ## 10 nuevos punteros animados
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART y NOVA en movimiento y al hacer clic](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+En **4.5.1**, la estela permanece en su sitio al cambiar de dirección y las dos mitades de DART comparten una misma punta. Elige **No trail** para mantener solo la animación del clic y pulsa **Test click** para probarla. [Ver los controles](docs/screenshots/en-dart-no-trail.png).
 
 En **Motion**, cada puntero nuevo tiene su propia animación al hacer clic. SALEM muestra una patita y NOVA enciende una estrella. Puedes elegir un destello, una onda o chispas, o desactivar el efecto. PIXEL usa un pequeño destello de forma predeterminada. Ajusta la duración entre 150 y 650 ms y pulsa **Test click**.
 
@@ -26,11 +28,11 @@ En **Classic** puedes cambiar la flecha principal y mantener los punteros habitu
 
 No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal.
 
-**¿Ya usas la versión 4.4.1?** Pulsa **Check for updates** en la barra superior.
+**¿Ya usas la versión 4.5.0?** Pulsa **Check for updates** en la barra superior.
 
 ## Interfaz de CursorFlux
 
-[![CursorFlux 4.5.0 con NOVA y los controles de animación del clic](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
+[![CursorFlux 4.5.1 con NOVA y los controles de animación del clic](docs/screenshots/en-125.png)](docs/screenshots/en-125.png)
 
 | Anillo ORBIT y pulso al hacer clic | Archivos CUR y ANI para 17 punteros | Inicio automático y escala |
 | --- | --- | --- |

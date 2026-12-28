@@ -16,6 +16,8 @@ use std::{
 };
 use windows_sys::Win32::UI::HiDpi::*;
 fn tests() -> Res<String> {
+    // Check the helper handshake without touching the live cursor.
+    drop(model::ArrowGuard::start()?);
     let root = model::app_dir().join("TestCursors");
     let mut s = Settings::default();
     let p = Pack {
@@ -110,20 +112,40 @@ fn live_test() -> Res<String> {
         return Err("ORBIT restore mismatch".into());
     }
     // This mode runs only on the disposable Windows integration runner.
-    let pack = model::catalog()
-        .into_iter()
-        .find(|p| p.name == "SALEM")
-        .unwrap();
-    s.scheme = pack.name.clone();
-    s.pack_name = pack.name.clone();
-    model::apply(&s, &pack)?;
-    let saved = model::snapshot()?;
-    let result = model::runtime_arrow(Some(&s)).and_then(|_| model::runtime_arrow(None));
-    let intact = model::snapshot()? == saved;
-    model::restore()?;
-    result?;
-    if !intact || model::snapshot()? != before {
-        return Err("Animated arrow restore mismatch".into());
+    for name in ["SALEM", "DART"] {
+        let pack = model::catalog()
+            .into_iter()
+            .find(|p| p.name == name)
+            .ok_or("Missing motion preset")?;
+        s.scheme = pack.name.clone();
+        s.pack_name = pack.name.clone();
+        model::apply(&s, &pack)?;
+        let saved = model::snapshot()?;
+        let result = (|| -> Res<()> {
+            let mut guard = model::ArrowGuard::start()?;
+            if !overlay::native_arrow_visible()? {
+                return Err("Native Arrow missing before overlay handoff".into());
+            }
+            guard.mask()?;
+            if overlay::native_arrow_visible()? {
+                return Err("Native Arrow still visible under overlay".into());
+            }
+            if name == "DART" {
+                guard.test_disconnect()?;
+            } else {
+                guard.restore()?;
+            }
+            if !overlay::native_arrow_visible()? {
+                return Err("Native Arrow did not return after overlay".into());
+            }
+            Ok(())
+        })();
+        let intact = model::snapshot()? == saved;
+        model::restore()?;
+        result?;
+        if !intact || model::snapshot()? != before {
+            return Err(format!("{name} arrow restore mismatch").into());
+        }
     }
     let edge = classic::Classic::Edge.settings();
     let pack = model::catalog()
@@ -137,7 +159,7 @@ fn live_test() -> Res<String> {
         return Err("Classic arrow apply or restore mismatch".into());
     }
     Ok(format!(
-        "PASS: ION {a}/13, rollback to ION, ORBIT {b}/13, SALEM aim point, EDGE, all 17 previous registry roles restored byte-for-byte."
+        "PASS: ION {a}/13, rollback to ION, ORBIT {b}/13, SALEM overlay handoff, DART broken-pipe recovery, EDGE, all 17 previous registry roles restored byte-for-byte."
     ))
 }
 fn benchmark() -> Res<()> {
@@ -191,6 +213,12 @@ fn main() {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--watch-arrow") {
+        if model::watch_arrow().is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
     if !matches!(
         args.get(1).map(String::as_str),
         Some(
