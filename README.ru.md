@@ -4,13 +4,13 @@
 
 Настройте все 17 указателей Windows 10 и 11 x64. Выберите готовый курсор или импортируйте свой набор. Движение и реакцию на клик можно посмотреть до применения.
 
-[Скачать 4.5.4](https://github.com/TeePock/CursorFlux/releases/download/v4.5.4/CursorFlux-4.5.4-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.4/CursorFlux-4.5.4-rust-win-x64.zip.sha256) · [Что нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.4)
+[Скачать 4.5.5](https://github.com/TeePock/CursorFlux/releases/download/v4.5.5/CursorFlux-4.5.5-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.5/CursorFlux-4.5.5-rust-win-x64.zip.sha256) · [Что нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.5)
 
 ## 10 новых живых курсоров
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART и NOVA в движении и при клике](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
 
-В **4.5.4** PRISM, RIBBON и NOVA снова рисует Windows, как в 4.5.0. За след и эффекты клика по-прежнему отвечает CursorFlux.
+В **4.5.5** нажмите на цветной прямоугольник, чтобы смешать оттенок, или выберите пипетку и щёлкните в любой точке экрана. Esc отменяет выбор. Для подсказки наведите мышь на **ⓘ** или перейдите к значку клавишей Tab.
 
 В **4.5.1** при резком повороте старые участки следа остаются на месте, а обе половинки DART сходятся в одной точке. Чтобы оставить только анимацию нажатия, выберите **«Без следа»** и нажмите **«Проверить клик»**. [Посмотреть настройки](docs/screenshots/dart-no-trail.png).
 
@@ -30,7 +30,7 @@
 
 При обычном запуске установка Rust, Cargo, .NET и права администратора не нужны.
 
-**Уже пользуетесь 4.5.3?** Нажмите **«Проверить обновления»** на верхней панели.
+**Уже пользуетесь 4.5.4?** Нажмите **«Проверить обновления»** на верхней панели.
 
 ## Как выглядит CursorFlux
 

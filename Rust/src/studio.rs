@@ -21,7 +21,7 @@ use windows_sys::Win32::{
         LibraryLoader::GetModuleHandleW,
     },
     UI::{
-        Controls::Dialogs::*,
+        Controls::{Dialogs::*, WM_MOUSELEAVE},
         HiDpi::{GetDpiForSystem, GetDpiForWindow},
         Input::KeyboardAndMouse::*,
         Shell::*,
@@ -364,12 +364,12 @@ mod studio_tests {
     }
 }
 
-const SLIDER_SIZE: R = R(378, 618, 158, 24);
-const SLIDER_CLICK: R = R(686, 618, 123, 24);
-const SLIDER_SMOOTH: R = R(686, 618, 123, 24);
-const SLIDER_LENGTH: R = R(378, 656, 158, 24);
-const SLIDER_WIDTH: R = R(686, 656, 123, 24);
-const SLIDER_RESPONSE: R = R(378, 656, 158, 24);
+const SLIDER_SIZE: R = R(398, 618, 138, 24);
+const SLIDER_CLICK: R = R(706, 618, 103, 24);
+const SLIDER_SMOOTH: R = R(706, 618, 103, 24);
+const SLIDER_LENGTH: R = R(398, 656, 138, 24);
+const SLIDER_WIDTH: R = R(706, 656, 103, 24);
+const SLIDER_RESPONSE: R = R(398, 656, 138, 24);
 struct Canvas {
     english: bool,
     dc: HDC,
@@ -755,8 +755,10 @@ const EFFECTS: [R; 3] = [
     R(769, 575, 76, 32),
 ];
 mod intake;
+mod palette;
 mod profiles;
 use intake::Intake;
+use palette::{MIX, PICK, SWATCHES};
 use profiles::{PROFILES, Profiles};
 struct Studio {
     library_tab: LibraryTab,
@@ -782,6 +784,8 @@ struct Studio {
     hover: (i32, i32),
     slider: Option<u8>,
     dragging: bool,
+    picking: Option<[u8; 3]>,
+    custom_colors: [u32; 16],
     hex: String,
     hex_edit: bool,
     clock: Instant,
@@ -854,6 +858,8 @@ impl Studio {
             hover: (-1, -1),
             slider: None,
             dragging: false,
+            picking: None,
+            custom_colors: [0xffffff; 16],
             hex,
             hex_edit: false,
             clock: Instant::now(),
@@ -1068,10 +1074,10 @@ impl Studio {
                         v.push(R(40 + i % 2 * 115, 558 + i / 2 * 35, 109, 31));
                     }
                 }
-                for i in 0..6 {
+                for i in 0..SWATCHES as i32 {
                     v.push(R(40 + i * 37, 660, 31, 31));
                 }
-                v.push(R(40, 698, 148, 30));
+                v.extend([MIX, PICK, R(40, 698, 148, 30), R(195, 698, 73, 30)]);
             }
             for r in [
                 SLIDER_SIZE,
@@ -1092,6 +1098,7 @@ impl Studio {
             }
             v.push(R(752, 770, 109, 41));
         }
+        v.extend(self.hints().into_iter().map(|h| h.0));
         v.extend([R(24, 766, 260, 49), R(872, 766, 214, 49)]);
         v
     }
@@ -1303,6 +1310,7 @@ impl Studio {
                 self.draw_preview(&c);
             } else {
                 self.draw_all(&c);
+                self.draw_hints(&c);
             }
             if let Some((mode, input)) = &self.edit {
                 c.round(R(286, 301, 538, 211), 18, PANEL, ACC);
@@ -1696,25 +1704,7 @@ impl Studio {
                     true,
                     DT_LEFT,
                 );
-                for i in 0..6 {
-                    let color = COLORS[i];
-                    let chosen = self.draft.rgb() == color;
-                    let r = R(40 + i as i32 * 37, 660, 31, 31);
-                    let k = rgb(color[0], color[1], color[2]);
-                    if chosen {
-                        c.ellipse(r, ACC, ACC);
-                        c.ellipse(R(r.0 + 3, r.1 + 3, 25, 25), PANEL, PANEL);
-                    }
-                    c.ellipse(R(r.0 + 5, r.1 + 5, 21, 21), k, k);
-                }
-                c.round(
-                    R(40, 698, 148, 30),
-                    8,
-                    if self.hex_edit { TILE } else { BG },
-                    if self.hex_edit { ACC } else { STROKE },
-                );
-                c.text(R(49, 698, 135, 30), &self.hex, 15, TEXT, false, DT_LEFT);
-                c.button(R(195, 698, 73, 30), "OK", false, false, false);
+                self.palette(c);
             }
             // The hero preview takes the visual lead instead of a wall of boxes.
             c.round(R(300, 80, 786, 220), 18, PANEL, STROKE);
@@ -1868,7 +1858,7 @@ impl Studio {
             c.text(
                 R(300, 579, 400, 29),
                 "Движение и размер",
-                19,
+                17,
                 TEXT,
                 true,
                 DT_LEFT,
@@ -2590,6 +2580,9 @@ impl Studio {
                 return;
             }
             if !self.settings_page {
+                if self.palette_click(hwnd, x, y) {
+                    return;
+                }
                 if LIBRARY.hit(x, y) {
                     self.library(hwnd);
                     return;
@@ -2810,7 +2803,7 @@ impl Studio {
                     }
                 }
             }
-            for i in 0..6 {
+            for i in 0..SWATCHES {
                 if r(40 + i as i32 * 37, 660, 31, 31) {
                     self.color(COLORS[i]);
                     return;
@@ -3269,6 +3262,9 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
             let Some(s) = cell.as_mut() else {
                 return None;
             };
+            if s.picker_event(hwnd, msg, wp) {
+                return Some(1);
+            }
             match msg {
                 WM_PAINT => {
                     s.render(hwnd);
@@ -3385,7 +3381,21 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     s.scroll_grab = None;
                     Some(0)
                 }
+                WM_MOUSELEAVE => {
+                    s.hover = (-1, -1);
+                    InvalidateRect(hwnd, null(), 0);
+                    Some(0)
+                }
                 WM_MOUSEMOVE => {
+                    if s.hover == (-1, -1) {
+                        let mut t = TRACKMOUSEEVENT {
+                            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
+                        TrackMouseEvent(&mut t);
+                    }
                     let (px, py) = point(lp);
                     let (x, y) = (logical(px, s.scale), logical(py, s.scale));
                     if let Some(grab) = s.scroll_grab {
@@ -3413,7 +3423,9 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                             s.motion.clear();
                         }
 
-                        if hover_id(old.0, old.1) != hover_id(x, y)
+                        if s.hint_at(old)
+                            || s.hint_at((x, y))
+                            || hover_id(old.0, old.1) != hover_id(x, y)
                             || SCROLL_TRACK.hit(old.0, old.1) != SCROLL_TRACK.hit(x, y)
                         {
                             InvalidateRect(hwnd, null(), 0);
@@ -3506,6 +3518,7 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     Some(0)
                 }
                 WM_KEYDOWN if wp == VK_TAB as usize => {
+                    s.hover = (-1, -1);
                     let n = s.targets().len();
                     s.focus = Some(if GetKeyState(VK_SHIFT as i32) < 0 {
                         (s.focus.unwrap_or(0) + n - 1) % n
@@ -3977,6 +3990,15 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         SendMessageW(hwnd, WM_LBUTTONUP, 0, lp);
                     };
                     click(TABS[0]);
+                    click(tile(2));
+                    click(R(77,660,31,31));
+                    if !STATE.with(|s| {
+                        let state=s.borrow();
+                        let ui=state.as_ref().unwrap();
+                        ui.draft.rgb()==COLORS[1] && ui.hex.eq_ignore_ascii_case("#5CA2FF")
+                            && ui.hint_at((309,630)) && !ui.hint_at((410,630))
+                            && [MIX,PICK].iter().all(|r|ui.targets().iter().any(|t|t.hit(r.0,r.1)))
+                    }) {return Err("Palette or hint hit test failed".into());}
                     // A 4.5.0 user who disabled effects should see the click row
                     // and be able to use it without turning the trail back on.
                     click(tile(2));
@@ -4086,7 +4108,7 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         }
                     }
                     report.push(format!(
-                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; PIXEL 12-26 px PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
+                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; palette and hints PASS; PIXEL 12-26 px PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
                         m.rcMonitor.right - m.rcMonitor.left,
                         m.rcMonitor.bottom - m.rcMonitor.top,
                         pct,
@@ -4164,6 +4186,10 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
         let saved = SaveDC(c.dc);
         map_canvas(c.dc, pct);
         ui.draw_all(&c);
+        if std::env::var_os("CURSORFLUX_SHOW_HINT").is_some() {
+            ui.hover = (309, 630);
+        }
+        ui.draw_hints(&c);
         RestoreDC(c.dc, saved);
         let mut info: BITMAPINFO = zeroed();
         info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;

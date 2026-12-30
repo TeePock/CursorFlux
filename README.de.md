@@ -4,13 +4,13 @@
 
 Passe alle 17 Mauszeiger unter Windows 10 und 11 x64 an. Wähle ein Design oder importiere ein eigenes Paket. Teste Bewegung und Klicks in der Vorschau, bevor du die Änderungen übernimmst.
 
-[Version 4.5.4 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.5.4/CursorFlux-4.5.4-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.4/CursorFlux-4.5.4-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.4)
+[Version 4.5.5 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.5.5/CursorFlux-4.5.5-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.5/CursorFlux-4.5.5-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.5)
 
 ## 10 neue animierte Mauszeiger
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART und NOVA in Bewegung und beim Klicken](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
 
-In **4.5.4** zeichnet Windows PRISM, RIBBON und NOVA wieder wie in 4.5.0. CursorFlux übernimmt weiterhin die Spuren und Klickeffekte.
+In **4.5.5** öffnet das Farbfeld die RGB-Palette. Mit der Pipette wählst du eine Farbe vom Bildschirm. Esc bricht die Auswahl ab. Bewege die Maus über **ⓘ** oder nutze die Tabulatortaste für Hilfetexte.
 
 Ab **4.5.1** bleibt die bisherige Spur bei schnellen Richtungswechseln an ihrem Platz. Beide Hälften von DART haben eine gemeinsame Spitze. Wähle **No trail**, um nur die Klickanimation zu behalten, und probiere sie mit **Test click** aus. [Einstellungen ansehen](docs/screenshots/en-dart-no-trail.png).
 
@@ -30,7 +30,7 @@ Unter **Classic** änderst du den Pfeil. Für Text, Links und Größenänderunge
 
 Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich.
 
-**Du nutzt bereits 4.5.3?** Klicke in der Titelleiste auf **Check for updates**.
+**Du nutzt bereits 4.5.4?** Klicke in der Titelleiste auf **Check for updates**.
 
 ## Die Oberfläche von CursorFlux
 
