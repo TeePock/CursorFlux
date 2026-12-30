@@ -703,6 +703,7 @@ enum UpdateState {
     Current(Instant),
     Available(crate::updater::Release),
     Downloading,
+    Ready(PathBuf),
     Error,
 }
 enum UpdateMsg {
@@ -719,6 +720,9 @@ fn role_rect(i: usize) -> R {
 }
 
 const SETTINGS_BUTTON: R = R(577, 11, 145, 39);
+const AUTO_UPDATE: R = R(810, 503, 253, 42);
+const WHATS_NEW: R = R(582, 503, 210, 42);
+const STARTUP: R = R(273, 503, 253, 42);
 const UPDATE_BUTTON: R = R(736, 11, 226, 39);
 const MINIMIZE_BUTTON: R = R(978, 7, 54, 49);
 const CLOSE_BUTTON: R = R(1039, 7, 58, 49);
@@ -791,6 +795,8 @@ struct Studio {
     clock: Instant,
     memory: Option<BackBuffer>,
     tray: NOTIFYICONDATAW,
+    silent_check: bool,
+    auto_download: bool,
     update_state: UpdateState,
     update_rx: Option<std::sync::mpsc::Receiver<UpdateMsg>>,
     settings_page: bool,
@@ -865,6 +871,8 @@ impl Studio {
             clock: Instant::now(),
             memory: None,
             tray: unsafe { zeroed() },
+            silent_check: false,
+            auto_download: false,
             update_state: UpdateState::Idle,
             update_rx: None,
             settings_page: false,
@@ -1035,7 +1043,9 @@ impl Studio {
                 PROFILES,
                 R(891, 96, 169, 40),
                 R(698, 316, 365, 45),
-                R(810, 503, 253, 42),
+                STARTUP,
+                WHATS_NEW,
+                AUTO_UPDATE,
             ]);
             for i in 0..6 {
                 v.push(R(490 + i * 95, 631, 88, 37));
@@ -1121,6 +1131,7 @@ impl Studio {
         if let Some(mut style) = self.pack().preset.clone() {
             style.english = self.settings.english;
             style.enabled = self.settings.enabled;
+            style.auto_update = self.settings.auto_update;
             style.keep_default = self.settings.keep_default;
             style.ui_scale = self.settings.ui_scale;
             style.pack_id = self.pack().id.clone();
@@ -2150,7 +2161,69 @@ impl Studio {
                 false,
                 false,
             );
-            c.round(R(24, 395, 1062, 165), 18, PANEL, STROKE);
+            c.round(R(24, 395, 522, 165), 18, PANEL, STROKE);
+            c.round(R(564, 395, 522, 165), 18, PANEL, STROKE);
+            let auto = self.settings.auto_update;
+            c.text(
+                R(583, 410, 440, 40),
+                if c.english {
+                    "Automatic updates"
+                } else {
+                    "Автообновление"
+                },
+                23,
+                TEXT,
+                true,
+                DT_LEFT,
+            );
+            c.text(
+                R(583, 450, 485, 24),
+                if c.english {
+                    "Checks for updates on every launch."
+                } else {
+                    "Проверка обновлений при каждом запуске."
+                },
+                15,
+                MUTED,
+                false,
+                DT_LEFT,
+            );
+            c.text(
+                R(583, 474, 485, 24),
+                match (auto, c.english) {
+                    (true, true) => "Installs and restarts without asking.",
+                    (true, false) => "Установка и перезапуск без подтверждения.",
+                    (false, true) => "You decide when to install.",
+                    (false, false) => "Вы сами выбираете, когда установить обновление.",
+                },
+                14,
+                if auto { ACC } else { MUTED },
+                false,
+                DT_LEFT,
+            );
+            c.button(
+                WHATS_NEW,
+                if c.english {
+                    "What’s new"
+                } else {
+                    "Что нового"
+                },
+                false,
+                false,
+                WHATS_NEW.hit(self.hover.0, self.hover.1),
+            );
+            c.button(
+                AUTO_UPDATE,
+                match (auto, c.english) {
+                    (true, true) => "Disable auto-install",
+                    (false, true) => "Enable auto-install",
+                    (true, false) => "Отключить автоустановку",
+                    (false, false) => "Включить автоустановку",
+                },
+                auto,
+                false,
+                AUTO_UPDATE.hit(self.hover.0, self.hover.1),
+            );
             c.text(
                 R(46, 410, 850, 40),
                 "Запуск вместе с Windows",
@@ -2160,7 +2233,7 @@ impl Studio {
                 DT_LEFT,
             );
             c.text(
-                R(46, 456, 985, 28),
+                R(46, 456, 478, 28),
                 "CursorFlux запустится тихо в трее после входа в Windows.",
                 15,
                 MUTED,
@@ -2168,7 +2241,7 @@ impl Studio {
                 DT_LEFT,
             );
             c.text(
-                R(46, 510, 453, 30),
+                R(46, 510, 221, 30),
                 if self.autostart {
                     "Автозапуск включён"
                 } else {
@@ -2180,7 +2253,7 @@ impl Studio {
                 DT_LEFT,
             );
             c.button(
-                R(810, 503, 253, 42),
+                STARTUP,
                 if self.autostart {
                     "Отключить автозапуск"
                 } else {
@@ -2701,7 +2774,35 @@ impl Studio {
                     }
                     return;
                 }
-                if r(810, 503, 253, 42) {
+                if WHATS_NEW.hit(x, y) {
+                    show_news(hwnd, self.settings.english);
+                    return;
+                }
+                if AUTO_UPDATE.hit(x, y) {
+                    let mut next = self.settings.clone();
+                    next.auto_update = !next.auto_update;
+                    if let Err(e) = next.save() {
+                        self.error(hwnd, e);
+                        return;
+                    }
+                    self.draft.auto_update = next.auto_update;
+                    self.settings = next;
+                    if self.settings.auto_update {
+                        match self.update_state {
+                            UpdateState::Available(_) => {
+                                self.update_click(hwnd);
+                                self.auto_download = true;
+                            }
+                            UpdateState::Idle | UpdateState::Error => {
+                                self.silent_check = true;
+                                self.update_click(hwnd);
+                            }
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
+                if STARTUP.hit(x, y) {
                     let enabled = !self.autostart;
                     match model::set_autostart(enabled) {
                         Ok(()) => {
@@ -2864,8 +2965,51 @@ impl Studio {
             UpdateState::Checking => "Проверяю GitHub…".into(),
             UpdateState::Current(_) => "✓  Последняя версия".into(),
             UpdateState::Available(r) => format!("↑  Установить {}", r.version),
+            UpdateState::Ready(_) => if self.settings.english {
+                "Restart to update"
+            } else {
+                "Перезапуск для обновления"
+            }
+            .into(),
             UpdateState::Downloading => "Скачиваю обновление…".into(),
             UpdateState::Error => "↻  Повторить проверку".into(),
+        }
+    }
+    fn busy_editing(&self) -> bool {
+        self.draft != self.settings
+            || self.hex_edit
+            || self.edit.is_some()
+            || self.intake.is_some()
+            || self.picking.is_some()
+            || self.slider.is_some()
+            || self.dragging
+    }
+    unsafe fn install_ready(&mut self, hwnd: HWND) {
+        unsafe {
+            let UpdateState::Ready(path) = &self.update_state else {
+                return;
+            };
+            if self.busy_editing() {
+                self.status = if self.settings.english {
+                    "Apply or discard edits before updating"
+                } else {
+                    "Примените или отмените правки для обновления"
+                }
+                .into();
+                return;
+            }
+            match crate::updater::launch_installer(path, IsWindowVisible(hwnd) == 0) {
+                Ok(()) => {
+                    self.update_state = UpdateState::Downloading;
+                    self.status = "ПЕРЕЗАПУСК ДЛЯ ОБНОВЛЕНИЯ".into();
+                    self.force_restore = true;
+                    PostMessageW(hwnd, WM_APP + 11, 0, 0);
+                }
+                Err(e) => {
+                    self.update_state = UpdateState::Error;
+                    self.error(hwnd, e);
+                }
+            }
         }
     }
     unsafe fn update_click(&mut self, hwnd: HWND) {
@@ -2874,6 +3018,11 @@ impl Studio {
                 self.update_state,
                 UpdateState::Checking | UpdateState::Downloading
             ) {
+                return;
+            }
+            self.auto_download = false;
+            if matches!(self.update_state, UpdateState::Ready(_)) {
+                self.install_ready(hwnd);
                 return;
             }
             let (tx, rx) = std::sync::mpsc::channel();
@@ -2888,7 +3037,9 @@ impl Studio {
                 });
             } else {
                 self.update_state = UpdateState::Checking;
-                self.status = "ПРОВЕРКА ВЕРСИИ GITHUB".into();
+                if !self.silent_check {
+                    self.status = "ПРОВЕРКА ВЕРСИИ GITHUB".into();
+                }
                 std::thread::spawn(move || {
                     let r =
                         crate::updater::check(crate::updater::VERSION).map_err(|e| e.to_string());
@@ -2909,21 +3060,48 @@ impl Studio {
                     InvalidateRect(hwnd, null(), 0);
                 }
             }
+            if matches!(self.update_state, UpdateState::Ready(_))
+                && self.settings.auto_update
+                && !self.busy_editing()
+            {
+                self.install_ready(hwnd);
+                return;
+            }
             let message = self.update_rx.as_ref().and_then(|r| r.try_recv().ok());
             let Some(message) = message else {
                 return;
             };
             self.update_rx = None;
+            let quiet = std::mem::take(&mut self.silent_check);
             match message {
                 UpdateMsg::Checked(Ok(Some(r))) => {
                     self.status = format!("ДОСТУПНА ВЕРСИЯ {}", r.version);
                     self.update_state = UpdateState::Available(r);
+                    if self.settings.auto_update {
+                        self.update_click(hwnd);
+                        self.auto_download = true;
+                    }
                 }
                 UpdateMsg::Checked(Ok(None)) => {
-                    self.status = "СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ".into();
+                    if !quiet {
+                        self.status = "СТОИТ ПОСЛЕДНЯЯ ВЕРСИЯ".into();
+                    }
                     self.update_state = UpdateState::Current(Instant::now());
                 }
                 UpdateMsg::Checked(Err(e)) | UpdateMsg::Prepared(Err(e)) => {
+                    if quiet || self.auto_download {
+                        self.update_state = UpdateState::Error;
+                        if self.auto_download {
+                            self.status = if self.settings.english {
+                                "Download failed. Retry from the title bar."
+                            } else {
+                                "Не удалось скачать. Повторите проверку."
+                            }
+                            .into();
+                        }
+                        InvalidateRect(hwnd, null(), 0);
+                        return;
+                    }
                     self.status = "ОБНОВЛЕНИЕ НЕ УДАЛОСЬ".into();
                     self.update_state = UpdateState::Error;
                     MessageBoxW(
@@ -2933,17 +3111,14 @@ impl Studio {
                         MB_OK | MB_ICONWARNING,
                     );
                 }
-                UpdateMsg::Prepared(Ok(path)) => match crate::updater::launch_installer(&path) {
-                    Ok(()) => {
-                        self.status = "ПЕРЕЗАПУСК ДЛЯ ОБНОВЛЕНИЯ".into();
-                        self.force_restore = true;
-                        PostMessageW(hwnd, WM_APP + 11, 0, 0);
+                UpdateMsg::Prepared(Ok(path)) => {
+                    self.update_state = UpdateState::Ready(path);
+                    if !self.auto_download || self.settings.auto_update {
+                        self.install_ready(hwnd);
+                    } else {
+                        self.status = self.update_label();
                     }
-                    Err(e) => {
-                        self.update_state = UpdateState::Error;
-                        self.error(hwnd, e);
-                    }
-                },
+                }
             }
             let _ = std::fs::write(
                 model::app_dir().join("update-status.txt"),
@@ -3749,6 +3924,30 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
         handled.unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp))
     }
 }
+fn show_news(hwnd: HWND, english: bool) {
+    let text = if english {
+        include_str!(concat!("news/", env!("CARGO_PKG_VERSION"), ".en.txt"))
+    } else {
+        include_str!(concat!("news/", env!("CARGO_PKG_VERSION"), ".ru.txt"))
+    };
+    let title = format!(
+        "CursorFlux {} — {}",
+        crate::updater::VERSION,
+        if english {
+            "What’s new"
+        } else {
+            "Что нового"
+        }
+    );
+    unsafe {
+        MessageBoxW(
+            hwnd,
+            wide(text.trim()).as_ptr(),
+            wide(&title).as_ptr(),
+            MB_OK | MB_ICONINFORMATION,
+        );
+    }
+}
 pub fn run(background: bool) -> Res<()> {
     unsafe {
         let _ = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
@@ -3866,11 +4065,21 @@ pub fn run(background: bool) -> Res<()> {
             ShowWindow(hwnd, SW_SHOW);
             UpdateWindow(hwnd);
         }
-        if std::env::args().nth(1).as_deref() == Some("--updated") {
+        let launch = std::env::args().nth(1);
+        if launch.as_deref() == Some("--updated") {
             std::fs::write(
                 model::app_dir().join(format!("ready-{}.txt", std::process::id())),
                 crate::updater::VERSION,
             )?;
+            let english = STATE.with(|s| s.borrow().as_ref().unwrap().settings.english);
+            show_news(hwnd, english);
+        } else if launch.as_deref() != Some("--rollback") && !recovered {
+            STATE.with(|slot| {
+                let mut ui = slot.borrow_mut();
+                let s = ui.as_mut().unwrap();
+                s.silent_check = true;
+                s.update_click(hwnd);
+            });
         }
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -4177,6 +4386,7 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
             ui.role = 2;
         } else if mode.ends_with("settings") {
             ui.settings_page = true;
+            ui.settings.auto_update = mode == "auto-settings";
         }
         let c = Canvas {
             english: request.starts_with("en"),

@@ -1,16 +1,18 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.5.5-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.5.6-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
 Customize all 17 Windows pointers on Windows 10 and 11 x64. Pick a built-in design, import a pack, or try a click effect in the preview before applying it.
 
-[Download v4.5.5 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.5.5/CursorFlux-4.5.5-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.5.5/CursorFlux-4.5.5-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.5)
+[Download v4.5.6 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.6)
 
 ## 10 new animated pointers
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART and NOVA moving and reacting to clicks](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+**4.5.6** checks for updates on startup. To install them without confirmation, choose **Settings → Enable auto-install**. CursorFlux shows the release notes after updating. Reopen them under **Settings → What’s new**.
 
 **4.5.5** adds a screen eyedropper and an RGB palette. Click the color rectangle to mix a shade or the eyedropper to sample a screen pixel. Esc cancels. Hover over **ⓘ** or use Tab for help.
 
@@ -27,12 +29,12 @@ In **Motion**, each new pointer has its own click animation. Try SALEM’s paw o
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.5.5-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.5.6-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
 
-**Already using 4.5.4?** Select **Check for updates** in the title bar.
+**Already using 4.5.5?** Select **Check for updates** in the title bar.
 
 ## Inside CursorFlux
 

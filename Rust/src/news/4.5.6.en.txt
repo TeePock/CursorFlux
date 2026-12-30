@@ -1,0 +1,7 @@
+• CursorFlux checks for updates in the background on startup, including when started in the tray.
+
+• Enable auto-install in Settings to verify, install and restart without confirmation.
+
+• If you are editing a cursor, the restart waits until you apply or discard your changes.
+
+Reopen these notes in Settings → What’s new.

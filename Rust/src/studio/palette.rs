@@ -46,6 +46,12 @@ impl Studio {
                 "Starts CursorFlux when you sign in to Windows.",
             );
             add(
+                1038,
+                419,
+                "Загрузка и перезапуск без запроса после проверки SHA-256.",
+                "Download and restart automatically after SHA-256 verification.",
+            );
+            add(
                 418,
                 600,
                 "Меняет размер окна и надписей, не меняя курсор.",

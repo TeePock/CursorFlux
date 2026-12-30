@@ -99,6 +99,7 @@ pub struct Settings {
     pub keep_default: bool,
     pub ui_scale: u32,
     pub english: bool,
+    pub auto_update: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -126,6 +127,7 @@ impl Default for Settings {
             keep_default: false,
             ui_scale: 0,
             english: false,
+            auto_update: false,
         }
     }
 }
@@ -605,6 +607,7 @@ pub fn export_zip(path: &Path, s: &Settings, pack: &Pack) -> Res<()> {
         clean.no_trail.retain(|name| name == &clean.scheme);
         clean.pack_id = None;
         clean.english = false;
+        clean.auto_update = false;
         zip.start_file("cursorflux-v1.json", SimpleFileOptions::default())?;
         zip.write_all(&serde_json::to_vec(&clean)?)?;
         let bytes = zip.finish()?.into_inner();

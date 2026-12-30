@@ -102,6 +102,9 @@ fn download(url: &str, max: u64) -> Res<Vec<u8>> {
 }
 fn parse_release(raw: &[u8], current: &str) -> Res<Option<Release>> {
     let meta: serde_json::Value = serde_json::from_slice(raw)?;
+    if meta["draft"] == true || meta["prerelease"] == true {
+        return Ok(None);
+    }
     let tag = meta["tag_name"].as_str().ok_or("Нет тега")?;
     let version = tag.strip_prefix('v').ok_or("Нет версии")?;
     if parse_version(version).ok_or("Ошибка версии")?
@@ -223,7 +226,7 @@ pub fn verify_prepared(stage: &Path) -> Res<String> {
         p.release.version, p.archive_sha
     ))
 }
-pub fn launch_installer(stage: &Path) -> Res<()> {
+pub fn launch_installer(stage: &Path, background: bool) -> Res<()> {
     let path = stage.canonicalize()?;
     let app = model::app_dir().canonicalize()?;
     if path.parent().and_then(Path::parent) != Some(app.as_path())
@@ -244,6 +247,7 @@ pub fn launch_installer(stage: &Path) -> Res<()> {
     Command::new(helper)
         .arg("--install-update")
         .arg(std::process::id().to_string())
+        .args(background.then_some("--background"))
         .creation_flags(0x08000000)
         .spawn()?;
     Ok(())
@@ -300,6 +304,11 @@ pub fn install(pid: u32) -> Res<()> {
         |old| {
             let mut new = Command::new(&old)
                 .arg("--updated")
+                .args(
+                    std::env::args()
+                        .any(|a| a == "--background")
+                        .then_some("--background"),
+                )
                 .current_dir(root)
                 .spawn()?;
             let ready = root.join(format!("ready-{}.txt", new.id()));
@@ -330,7 +339,10 @@ pub fn install(pid: u32) -> Res<()> {
             Ok(())
         },
         |old| {
-            Command::new(old).current_dir(root).spawn()?;
+            Command::new(old)
+                .arg("--rollback")
+                .current_dir(root)
+                .spawn()?;
             Ok(())
         },
     )
@@ -404,6 +416,28 @@ pub fn error_message(e: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ignore_unpublished_and_preview_builds() {
+        for key in ["draft", "prerelease"] {
+            let raw = serde_json::json!({(key):true,"tag_name":"v9.0.0"});
+            assert!(
+                parse_release(raw.to_string().as_bytes(), VERSION)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+    #[test]
+    fn auto_install_needs_explicit_consent() {
+        let mut s: model::Settings = serde_json::from_str("{}").unwrap();
+        assert!(!s.auto_update);
+        s.auto_update = true;
+        assert!(
+            serde_json::from_slice::<model::Settings>(&serde_json::to_vec(&s).unwrap())
+                .unwrap()
+                .auto_update
+        );
+    }
     #[test]
     fn versions() {
         assert!(parse_version("4.10.0") > parse_version("4.9.9"));
