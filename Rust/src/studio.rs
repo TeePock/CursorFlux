@@ -759,6 +759,7 @@ const EFFECTS: [R; 3] = [
     R(769, 575, 76, 32),
 ];
 mod intake;
+mod news;
 mod palette;
 mod profiles;
 use intake::Intake;
@@ -2775,7 +2776,7 @@ impl Studio {
                     return;
                 }
                 if WHATS_NEW.hit(x, y) {
-                    show_news(hwnd, self.settings.english);
+                    news::show(hwnd, self.settings.english, self.scale);
                     return;
                 }
                 if AUTO_UPDATE.hit(x, y) {
@@ -3924,30 +3925,6 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
         handled.unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp))
     }
 }
-fn show_news(hwnd: HWND, english: bool) {
-    let text = if english {
-        include_str!(concat!("news/", env!("CARGO_PKG_VERSION"), ".en.txt"))
-    } else {
-        include_str!(concat!("news/", env!("CARGO_PKG_VERSION"), ".ru.txt"))
-    };
-    let title = format!(
-        "CursorFlux {} — {}",
-        crate::updater::VERSION,
-        if english {
-            "What’s new"
-        } else {
-            "Что нового"
-        }
-    );
-    unsafe {
-        MessageBoxW(
-            hwnd,
-            wide(text.trim()).as_ptr(),
-            wide(&title).as_ptr(),
-            MB_OK | MB_ICONINFORMATION,
-        );
-    }
-}
 pub fn run(background: bool) -> Res<()> {
     unsafe {
         let _ = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
@@ -4072,7 +4049,7 @@ pub fn run(background: bool) -> Res<()> {
                 crate::updater::VERSION,
             )?;
             let english = STATE.with(|s| s.borrow().as_ref().unwrap().settings.english);
-            show_news(hwnd, english);
+            news::show(hwnd, english, pct);
         } else if launch.as_deref() != Some("--rollback") && !recovered {
             STATE.with(|slot| {
                 let mut ui = slot.borrow_mut();
@@ -4356,14 +4333,20 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
             .and_then(|v| v.parse::<u32>().ok())
             .filter(|v| (50..=200).contains(v))
             .unwrap_or(100);
-        let (w, h) = (scaled(W, pct), scaled(H, pct));
+        let request = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
+        let is_news = matches!(request.as_str(), "news" | "en-news");
+        let (w, h) = if is_news {
+            (scaled(news::WIDTH, pct), scaled(news::HEIGHT, pct))
+        } else {
+            (scaled(W, pct), scaled(H, pct))
+        };
         let screen = GetDC(null_mut());
         let buffer = BackBuffer::new(screen, pct);
         ReleaseDC(null_mut(), screen);
         let mut ui = Studio::new(Settings::default(), false);
         ui.scale = pct;
         ui.draft.pointer_size = pointer_size;
-        let request = std::env::var("CURSORFLUX_PREVIEW_MODE").unwrap_or_default();
+
         let mode = request.strip_prefix("en-").unwrap_or(&request);
         let no_trail = mode.ends_with("-no-trail");
         let mode = mode.trim_end_matches("-no-trail");
@@ -4393,14 +4376,18 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
             dc: buffer.dc,
             scale: pct,
         };
-        let saved = SaveDC(c.dc);
-        map_canvas(c.dc, pct);
-        ui.draw_all(&c);
-        if std::env::var_os("CURSORFLUX_SHOW_HINT").is_some() {
-            ui.hover = (309, 630);
+        if is_news {
+            news::preview(&c)?;
+        } else {
+            let saved = SaveDC(c.dc);
+            map_canvas(c.dc, pct);
+            ui.draw_all(&c);
+            if std::env::var_os("CURSORFLUX_SHOW_HINT").is_some() {
+                ui.hover = (309, 630);
+            }
+            ui.draw_hints(&c);
+            RestoreDC(c.dc, saved);
         }
-        ui.draw_hints(&c);
-        RestoreDC(c.dc, saved);
         let mut info: BITMAPINFO = zeroed();
         info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
         info.bmiHeader.biWidth = w;

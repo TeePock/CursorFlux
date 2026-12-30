@@ -1,0 +1,11 @@
+New look for What’s new
+Release notes now match the dark theme of CursorFlux.
+Each change has its own heading and icon.
+
+No Windows chime
+The window opens silently. System volume and sounds
+from other apps stay unchanged.
+
+Keyboard controls
+Press Esc or Enter to close this window. To reopen it,
+choose What’s new in Settings.

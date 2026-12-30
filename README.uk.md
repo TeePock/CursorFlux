@@ -4,11 +4,13 @@
 
 Налаштуйте всі 17 вказівників Windows 10 і 11 x64. Виберіть готовий курсор або імпортуйте власний набір. Рух і реакцію на натискання можна переглянути до застосування.
 
-[Завантажити 4.5.6](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.6)
+[Завантажити 4.5.7](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.7)
 
 ## 10 нових анімованих вказівників
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART і NOVA в русі та під час натискання](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+У **4.5.7** вікно «Що нового» відкривається в темній темі без системного звуку Windows. Щоб закрити його, натисніть Esc або Enter.
 
 У **4.5.6** CursorFlux перевіряє оновлення під час запуску. Для встановлення без запиту виберіть **Settings → Enable auto-install**. Після оновлення з’явиться список змін. Відкрити його ще раз можна в **Settings → What’s new**.
 
@@ -32,7 +34,7 @@
 
 Для звичайного запуску не потрібні інсталятор, Rust, Cargo, .NET чи права адміністратора.
 
-**Уже користуєтеся 4.5.5?** Натисніть **Check for updates** на верхній панелі.
+**Уже користуєтеся 4.5.6?** Натисніть **Check for updates** на верхній панелі.
 
 ## Інтерфейс CursorFlux
 

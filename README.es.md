@@ -4,11 +4,13 @@
 
 Personaliza los 17 punteros de Windows 10 y 11 x64. Elige un diseño o importa tu propio paquete. Prueba el movimiento y la reacción al clic en la vista previa antes de aplicar los cambios.
 
-[Descargar 4.5.6](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.6)
+[Descargar 4.5.7](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.7)
 
 ## 10 nuevos punteros animados
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART y NOVA en movimiento y al hacer clic](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+En **4.5.7**, las novedades aparecen en una ventana oscura sin el sonido de Windows. Pulsa Esc o Enter para cerrarla.
 
 **4.5.6** busca actualizaciones al iniciar. Para instalarlas sin confirmación, activa **Settings → Enable auto-install**. Los cambios se muestran tras actualizar. Puedes volver a consultarlos en **Settings → What’s new**.
 
@@ -32,7 +34,7 @@ En **Classic** puedes cambiar la flecha principal y mantener los punteros habitu
 
 No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal.
 
-**¿Ya usas la versión 4.5.5?** Pulsa **Check for updates** en la barra superior.
+**¿Ya usas la versión 4.5.6?** Pulsa **Check for updates** en la barra superior.
 
 ## Interfaz de CursorFlux
 

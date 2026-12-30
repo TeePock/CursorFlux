@@ -4,11 +4,13 @@
 
 Passe alle 17 Mauszeiger unter Windows 10 und 11 x64 an. Wähle ein Design oder importiere ein eigenes Paket. Teste Bewegung und Klicks in der Vorschau, bevor du die Änderungen übernimmst.
 
-[Version 4.5.6 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.6/CursorFlux-4.5.6-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.6)
+[Version 4.5.7 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.7)
 
 ## 10 neue animierte Mauszeiger
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART und NOVA in Bewegung und beim Klicken](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
+
+In **4.5.7** erscheinen die Versionshinweise in einem dunklen Fenster ohne Windows-Signalton. Mit Esc oder Enter schließt du das Fenster.
 
 **4.5.6** sucht beim Start nach Updates. Mit **Settings → Enable auto-install** werden sie ohne Rückfrage installiert. Die Änderungen erscheinen nach dem Update und unter **Settings → What’s new**.
 
@@ -32,7 +34,7 @@ Unter **Classic** änderst du den Pfeil. Für Text, Links und Größenänderunge
 
 Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich.
 
-**Du nutzt bereits 4.5.5?** Klicke in der Titelleiste auf **Check for updates**.
+**Du nutzt bereits 4.5.6?** Klicke in der Titelleiste auf **Check for updates**.
 
 ## Die Oberfläche von CursorFlux
 
