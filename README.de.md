@@ -4,17 +4,21 @@
 
 Passe alle 17 Mauszeiger unter Windows 10 und 11 x64 an. Wähle ein Design oder importiere ein eigenes Paket. Teste Bewegung und Klicks in der Vorschau, bevor du die Änderungen übernimmst.
 
-[Version 4.5.7 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.7)
+[Version 4.6.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+
+## Cursor-Editor · 4.6.0
+
+Wähle eine der 17 Zeigerrollen und öffne **Editor**. Ziehe eine PNG-Datei ins Fenster oder beginne mit **New** auf einer leeren Fläche mit 64 × 64 Pixeln. Der Editor erstellt statische Zeiger.
+
+[![Pixelraster, Zeichenwerkzeuge und Vorschau auf hellem und dunklem Hintergrund](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+
+Mit **Fill** und einem Rechtsklick entfernst du einen einfarbigen Hintergrund. Wähle **Hotspot** und klicke auf den gewünschten Pixel. Prüfe die Vorschau und wähle **Save as new pack → Apply**. Das Original bleibt erhalten.
+
+Exportiere als PNG oder als CUR mit 32, 48 und 64 Pixeln. Für den PNG-Import gelten maximal 32 MB und 25 Megapixel.
 
 ## 10 neue animierte Mauszeiger
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART und NOVA in Bewegung und beim Klicken](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
-
-In **4.5.7** erscheinen die Versionshinweise in einem dunklen Fenster ohne Windows-Signalton. Mit Esc oder Enter schließt du das Fenster.
-
-**4.5.6** sucht beim Start nach Updates. Mit **Settings → Enable auto-install** werden sie ohne Rückfrage installiert. Die Änderungen erscheinen nach dem Update und unter **Settings → What’s new**.
-
-In **4.5.5** öffnet das Farbfeld die RGB-Palette. Mit der Pipette wählst du eine Farbe vom Bildschirm. Esc bricht die Auswahl ab. Bewege die Maus über **ⓘ** oder nutze die Tabulatortaste für Hilfetexte.
 
 Ab **4.5.1** bleibt die bisherige Spur bei schnellen Richtungswechseln an ihrem Platz. Beide Hälften von DART haben eine gemeinsame Spitze. Wähle **No trail**, um nur die Klickanimation zu behalten, und probiere sie mit **Test click** aus. [Einstellungen ansehen](docs/screenshots/en-dart-no-trail.png).
 
@@ -26,6 +30,17 @@ Unter **Classic** änderst du den Pfeil. Für Text, Links und Größenänderunge
 
 [![PURE, INK, SLIM, SOFT, EDGE und NOTCH in 32, 48 und 64 Pixeln auf hellem und dunklem Hintergrund](docs/screenshots/classic.png)](docs/screenshots/classic.png)
 
+<details>
+<summary>Frühere Versionen</summary>
+
+In **4.5.7** erscheinen die Versionshinweise in einem dunklen Fenster ohne Windows-Signalton. Mit Esc oder Enter schließt du das Fenster.
+
+**4.5.6** sucht beim Start nach Updates. Mit **Settings → Enable auto-install** werden sie ohne Rückfrage installiert. Die Änderungen erscheinen nach dem Update und unter **Settings → What’s new**.
+
+In **4.5.5** öffnet das Farbfeld die RGB-Palette. Mit der Pipette wählst du eine Farbe vom Bildschirm. Esc bricht die Auswahl ab. Bewege die Maus über **ⓘ** oder nutze die Tabulatortaste für Hilfetexte.
+
+</details>
+
 ## Download und Start
 
 1. Öffne [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
@@ -34,7 +49,7 @@ Unter **Classic** änderst du den Pfeil. Für Text, Links und Größenänderunge
 
 Für die normale Nutzung sind weder Installation, Rust, Cargo, .NET noch Administratorrechte erforderlich.
 
-**Du nutzt bereits 4.5.6?** Klicke in der Titelleiste auf **Check for updates**.
+**Du nutzt bereits 4.5.7?** Klicke in der Titelleiste auf **Check for updates**.
 
 ## Die Oberfläche von CursorFlux
 

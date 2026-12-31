@@ -75,6 +75,7 @@ fn hover_id(x: i32, y: i32) -> i32 {
         R(40, 447, 111, 36),
         R(156, 447, 112, 36),
         R(40, 488, 228, 28),
+        editor::OPEN,
         R(800, 319, 128, 34),
         R(934, 319, 152, 34),
         R(24, 766, 260, 49),
@@ -629,6 +630,12 @@ impl Canvas {
             // Render vectors at actual device resolution, including fractional DPI.
             let side = scaled(r.2, self.scale).max(1);
             let image = art::draw(key, side as u32, s, phase);
+            self.blit(r, &image);
+        }
+    }
+    unsafe fn blit(&self, r: R, image: &tiny_skia::Pixmap) {
+        unsafe {
+            let side = image.width() as i32;
             let data = image.data();
             let mut info: BITMAPINFO = zeroed();
             info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
@@ -758,6 +765,7 @@ const EFFECTS: [R; 3] = [
     R(695, 575, 68, 32),
     R(769, 575, 76, 32),
 ];
+mod editor;
 mod intake;
 mod news;
 mod palette;
@@ -769,6 +777,7 @@ struct Studio {
     library_tab: LibraryTab,
     preview_click: Option<f32>,
     profiles: Profiles,
+    editor: Option<editor::Editor>,
     intake: Option<Intake>,
     follow: bool,
     edit: Option<(u8, String)>,
@@ -841,6 +850,7 @@ impl Studio {
             profiles: Profiles::load(),
             library_tab: LibraryTab::for_pack(chosen),
             preview_click: None,
+            editor: None,
             intake: None,
             follow: true,
             edit: None,
@@ -1067,7 +1077,7 @@ impl Studio {
             for i in 0..17 {
                 v.push(role_rect(i))
             }
-            v.extend([R(934, 319, 152, 34)]);
+            v.extend([editor::OPEN, R(934, 319, 152, 34)]);
             if self.draft.kind().is_some() {
                 v.push(SIGNATURE)
             }
@@ -1312,7 +1322,8 @@ impl Studio {
             let pr = pixel_rect(PREVIEW, self.scale);
             let saved = SaveDC(c.dc);
             map_canvas(c.dc, self.scale);
-            if self.intake.is_none()
+            if self.editor.is_none()
+                && self.intake.is_none()
                 && !self.settings_page
                 && rc.left >= pr.left
                 && rc.top >= pr.top
@@ -1322,7 +1333,9 @@ impl Studio {
                 self.draw_preview(&c);
             } else {
                 self.draw_all(&c);
-                self.draw_hints(&c);
+                if self.editor.is_none() {
+                    self.draw_hints(&c);
+                }
             }
             if let Some((mode, input)) = &self.edit {
                 c.round(R(286, 301, 538, 211), 18, PANEL, ACC);
@@ -1380,6 +1393,10 @@ impl Studio {
         unsafe {
             c.fill(R(0, 0, W, H), BG);
             c.round(R(0, 0, W, H), 20, BG, STROKE);
+            if let Some(ed) = &self.editor {
+                ed.draw(c);
+                return;
+            }
             if let Some(view) = &self.intake {
                 view.draw(c, &self.draft);
                 return;
@@ -1810,6 +1827,17 @@ impl Studio {
             {
                 c.button(R(800, 319, 128, 34), "Форма", false, false, false);
             }
+            c.button(
+                editor::OPEN,
+                if c.english {
+                    "Editor"
+                } else {
+                    "Редактор"
+                },
+                false,
+                false,
+                editor::OPEN.hit(self.hover.0, self.hover.1),
+            );
             c.button(R(934, 319, 152, 34), "Импорт в роль", false, false, false);
             for (i, r) in ROLES.iter().enumerate() {
                 let rect = role_rect(i);
@@ -2923,6 +2951,10 @@ impl Studio {
             if self.select_card(x, y) {
                 return;
             }
+            if editor::OPEN.hit(x, y) {
+                self.open_editor(None);
+                return;
+            }
             if r(800, 319, 128, 34) {
                 self.cycle();
                 return;
@@ -2980,6 +3012,7 @@ impl Studio {
         self.draft != self.settings
             || self.hex_edit
             || self.edit.is_some()
+            || self.editor.is_some()
             || self.intake.is_some()
             || self.picking.is_some()
             || self.slider.is_some()
@@ -3155,6 +3188,13 @@ impl Studio {
     }
     unsafe fn import_path(&mut self, _hwnd: HWND, p: PathBuf, merge: bool) {
         if self.intake.is_some() {
+            return;
+        }
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+            self.open_editor(Some(p));
+            return;
+        }
+        if self.editor.is_some() {
             return;
         }
         let mut base = self.pack().clone();
@@ -3336,9 +3376,10 @@ unsafe fn pick_executable(hwnd: HWND) -> Option<PathBuf> {
 unsafe fn pick_file(hwnd: HWND) -> Option<PathBuf> {
     unsafe {
         let mut buffer = [0u16; 32768];
-        let mut filter: Vec<u16> = "Курсоры и ZIP\0*.cur;*.ani;*.zip\0Курсоры\0*.cur;*.ani\0\0"
-            .encode_utf16()
-            .collect();
+        let mut filter: Vec<u16> =
+            "PNG / CUR / ANI / ZIP\0*.png;*.cur;*.ani;*.zip\0PNG\0*.png\0Курсоры\0*.cur;*.ani\0\0"
+                .encode_utf16()
+                .collect();
         let mut ofn: OPENFILENAMEW = zeroed();
         ofn.lStructSize = size_of::<OPENFILENAMEW>() as u32;
         ofn.hwndOwner = hwnd;
@@ -3414,6 +3455,9 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     return false;
                 };
                 let Some(s) = cell.as_ref() else { return false };
+                if s.editor.is_some() {
+                    return pt.y >= 0 && pt.y < scaled(74, s.scale) && pt.x < scaled(568, s.scale);
+                }
                 if s.intake.is_some() {
                     return pt.y >= 0 && pt.y < scaled(62, s.scale) && pt.x < scaled(276, s.scale);
                 }
@@ -3438,6 +3482,9 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
             let Some(s) = cell.as_mut() else {
                 return None;
             };
+            if s.editor.is_some() && s.editor_event(hwnd, msg, wp, lp) {
+                return Some(if msg == WM_SETCURSOR { 1 } else { 0 });
+            }
             if s.picker_event(hwnd, msg, wp) {
                 return Some(1);
             }
@@ -3491,6 +3538,7 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     if !s.settings_page
                         && s.intake.is_none()
                         && s.edit.is_none()
+                        && s.editor.is_none()
                         && s.paused.is_none()
                         && !s.dragging
                         && IsWindowVisible(hwnd) != 0
@@ -4177,6 +4225,24 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                     };
                     click(TABS[0]);
                     click(tile(2));
+                    click(editor::OPEN);
+                    if !STATE.with(|s|s.borrow().as_ref().unwrap().editor.is_some()){
+                        return Err("Cannot enter cursor editor".into());
+                    }
+                    // Select a blank canvas, draw a pixel and move the click point.
+                    click(R(744,22,110,40));
+                    click(R(294+8*21,163+8*17,8,8));
+                    click(R(40,375,192,38));
+                    click(R(294+8*21,163+8*17,8,8));
+                    if !STATE.with(|s|s.borrow().as_ref().unwrap().editor.as_ref().is_some_and(|ed|ed.probe((21,17)))){
+                        return Err("Editor hotspot or stroke failed".into());
+                    }
+                    click(R(24,767,172,46));
+                    click(R(24,767,172,46));
+                    if STATE.with(|s|s.borrow().as_ref().unwrap().editor.is_some()){
+                        return Err("Editor cancel failed".into());
+                    }
+                    click(tile(2));
                     click(R(77,660,31,31));
                     if !STATE.with(|s| {
                         let state=s.borrow();
@@ -4294,7 +4360,7 @@ pub fn test_monitor_and_scroll() -> Res<String> {
                         }
                     }
                     report.push(format!(
-                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; palette and hints PASS; PIXEL 12-26 px PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
+                        "{}x{} @ {}% => {}x{}; scrollbar drag PASS; settings title bar PASS; cursor editor PASS; palette and hints PASS; PIXEL 12-26 px PASS; 10 x 5 click controls PASS, 10 without trails PASS; 6 classic arrows PASS",
                         m.rcMonitor.right - m.rcMonitor.left,
                         m.rcMonitor.bottom - m.rcMonitor.top,
                         pct,
@@ -4350,7 +4416,10 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
         let mode = request.strip_prefix("en-").unwrap_or(&request);
         let no_trail = mode.ends_with("-no-trail");
         let mode = mode.trim_end_matches("-no-trail");
-        if mode == "import" {
+        if mode == "editor" {
+            ui.settings.english = request.starts_with("en");
+            ui.open_editor(None);
+        } else if mode == "import" {
             let path = model::app_dir().join("TestCursors/ION");
             ui.intake = Some(Intake::example(path, ui.pack().clone())?);
         } else if let Some(i) = ui.packs.iter().position(|p| {
@@ -4385,7 +4454,9 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
             if std::env::var_os("CURSORFLUX_SHOW_HINT").is_some() {
                 ui.hover = (309, 630);
             }
-            ui.draw_hints(&c);
+            if ui.editor.is_none() {
+                ui.draw_hints(&c);
+            }
             RestoreDC(c.dc, saved);
         }
         let mut info: BITMAPINFO = zeroed();

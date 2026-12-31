@@ -1,0 +1,11 @@
+Built-in cursor editor
+Select a pointer role and open Editor. Start with a blank
+canvas or drop a PNG into CursorFlux.
+
+Drawing tools
+Draw with brushes and shapes, resize or move the image,
+then set the click hotspot on the grid.
+
+Save and export
+Save a new pack or export your drawing as a PNG.
+Each CUR file includes 32, 48 and 64 px sizes.

@@ -1,22 +1,26 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.5.7-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.6.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
 Customize all 17 Windows pointers on Windows 10 and 11 x64. Pick a built-in design, import a pack, or try a click effect in the preview before applying it.
 
-[Download v4.5.7 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.7)
+[Download v4.6.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+
+## Create a cursor in 4.6.0
+
+Select any of the 17 pointer roles and click **Editor**. Drop a PNG into CursorFlux or click **New** for a blank 64 × 64 canvas. The editor creates static cursors.
+
+[![Cursor editor with a pixel grid, drawing tools and previews on light and dark backgrounds](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+
+Use **Fill** and right-click a solid background to clear it. Select **Hotspot** and click the pixel that should register a click. Check the previews, then choose **Save as new pack → Apply**. The original pack stays intact.
+
+Export a PNG or a Windows CUR file with 32, 48 and 64 px images. PNG input supports up to 32 MB and 25 megapixels.
 
 ## 10 new animated pointers
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART and NOVA moving and reacting to clicks](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
-
-**4.5.7** shows release notes in a dark window without the Windows chime. Press Esc or Enter to close it.
-
-**4.5.6** checks for updates on startup. To install them without confirmation, choose **Settings → Enable auto-install**. CursorFlux shows the release notes after updating. Reopen them under **Settings → What’s new**.
-
-**4.5.5** adds a screen eyedropper and an RGB palette. Click the color rectangle to mix a shade or the eyedropper to sample a screen pixel. Esc cancels. Hover over **ⓘ** or use Tab for help.
 
 In **4.5.1**, sharp turns leave the previous trail in place. Both sides of DART share one tip. Select **No trail** to keep just the click animation, then use **Test click** to preview it. [See the controls](docs/screenshots/en-dart-no-trail.png).
 
@@ -28,15 +32,26 @@ In **Motion**, each new pointer has its own click animation. Try SALEM’s paw o
 
 [![PURE, INK, SLIM, SOFT, EDGE and NOTCH at 32, 48 and 64 px on light and dark backgrounds](docs/screenshots/classic.png)](docs/screenshots/classic.png)
 
+<details>
+<summary>Earlier releases</summary>
+
+**4.5.7** shows release notes in a dark window without the Windows chime. Press Esc or Enter to close it.
+
+**4.5.6** checks for updates on startup. To install them without confirmation, choose **Settings → Enable auto-install**. CursorFlux shows the release notes after updating. Reopen them under **Settings → What’s new**.
+
+**4.5.5** adds a screen eyedropper and an RGB palette. Click the color rectangle to mix a shade or the eyedropper to sample a screen pixel. Esc cancels. Hover over **ⓘ** or use Tab for help.
+
+</details>
+
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.5.7-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.6.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
 
-**Already using 4.5.6?** Select **Check for updates** in the title bar.
+**Already using 4.5.7?** Select **Check for updates** in the title bar.
 
 ## Inside CursorFlux
 

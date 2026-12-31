@@ -4,17 +4,21 @@
 
 Personaliza los 17 punteros de Windows 10 y 11 x64. Elige un diseño o importa tu propio paquete. Prueba el movimiento y la reacción al clic en la vista previa antes de aplicar los cambios.
 
-[Descargar 4.5.7](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.5.7/CursorFlux-4.5.7-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.5.7)
+[Descargar 4.6.0](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+
+## Editor de cursores · 4.6.0
+
+Selecciona una de las 17 funciones del puntero y pulsa **Editor**. Arrastra un PNG a la ventana o pulsa **New** para dibujar en un lienzo vacío de 64 × 64 píxeles. El editor crea punteros estáticos.
+
+[![Cuadrícula, herramientas de dibujo y vistas previas sobre fondos claros y oscuros](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+
+Para quitar un fondo uniforme, selecciona **Fill** y haz clic derecho sobre el fondo. Con **Hotspot**, marca el píxel que registrará el clic. Revisa la vista previa y pulsa **Save as new pack → Apply**. El paquete original se conserva.
+
+Exporta un PNG o un archivo CUR con imágenes de 32, 48 y 64 píxeles. Puedes importar PNG de hasta 32 MB y 25 megapíxeles.
 
 ## 10 nuevos punteros animados
 
 [![PRISM, FOCUS, RIBBON, GLIDER, PIXEL, SALEM, KOI, SLIME, DART y NOVA en movimiento y al hacer clic](docs/screenshots/motion.gif)](docs/screenshots/motion.gif)
-
-En **4.5.7**, las novedades aparecen en una ventana oscura sin el sonido de Windows. Pulsa Esc o Enter para cerrarla.
-
-**4.5.6** busca actualizaciones al iniciar. Para instalarlas sin confirmación, activa **Settings → Enable auto-install**. Los cambios se muestran tras actualizar. Puedes volver a consultarlos en **Settings → What’s new**.
-
-En **4.5.5**, pulsa el rectángulo de color para mezclar un tono o usa el cuentagotas para elegir un píxel de la pantalla. Esc cancela la selección. Pasa el ratón sobre **ⓘ** o usa Tab para ver la ayuda.
 
 En **4.5.1**, la estela permanece en su sitio al cambiar de dirección y las dos mitades de DART comparten una misma punta. Elige **No trail** para mantener solo la animación del clic y pulsa **Test click** para probarla. [Ver los controles](docs/screenshots/en-dart-no-trail.png).
 
@@ -26,6 +30,17 @@ En **Classic** puedes cambiar la flecha principal y mantener los punteros habitu
 
 [![PURE, INK, SLIM, SOFT, EDGE y NOTCH en 32, 48 y 64 píxeles sobre fondos claros y oscuros](docs/screenshots/classic.png)](docs/screenshots/classic.png)
 
+<details>
+<summary>Versiones anteriores</summary>
+
+En **4.5.7**, las novedades aparecen en una ventana oscura sin el sonido de Windows. Pulsa Esc o Enter para cerrarla.
+
+**4.5.6** busca actualizaciones al iniciar. Para instalarlas sin confirmación, activa **Settings → Enable auto-install**. Los cambios se muestran tras actualizar. Puedes volver a consultarlos en **Settings → What’s new**.
+
+En **4.5.5**, pulsa el rectángulo de color para mezclar un tono o usa el cuentagotas para elegir un píxel de la pantalla. Esc cancela la selección. Pasa el ratón sobre **ⓘ** o usa Tab para ver la ayuda.
+
+</details>
+
 ## Descargar y ejecutar
 
 1. Abre [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
@@ -34,7 +49,7 @@ En **Classic** puedes cambiar la flecha principal y mantener los punteros habitu
 
 No se necesita instalador, Rust, Cargo, .NET ni permisos de administrador para el uso normal.
 
-**¿Ya usas la versión 4.5.6?** Pulsa **Check for updates** en la barra superior.
+**¿Ya usas la versión 4.5.7?** Pulsa **Check for updates** en la barra superior.
 
 ## Interfaz de CursorFlux
 

@@ -1,6 +1,6 @@
 [package]
 name = "cursorflux-rust"
-version = "4.5.7"
+version = "4.6.0"
 edition = "2024"
 description = "Native Windows cursor studio with classic pointers and motion effects"
 

@@ -27,6 +27,22 @@ impl Drop for Review {
     }
 }
 impl Review {
+    pub fn from_drawing(bytes: &[u8], role: &'static str, base: Pack) -> Res<Pack> {
+        use std::io::Write;
+        let temp = app_dir().join(format!("drawing-{}.cur", now_id()));
+        let mut f = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&temp)?;
+        let result = f.write_all(bytes);
+        drop(f);
+        let pack = result
+            .map_err(Into::into)
+            .and_then(|_| import(&temp, role, Some(&base)));
+        let _ = fs::remove_file(temp);
+        pack
+    }
+
     pub fn prepare(
         path: &Path,
         role: &'static str,
@@ -216,6 +232,28 @@ pub fn import(path: &Path, role: &'static str, merge: Option<&Pack>) -> Res<Pack
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drawing_creates_independent_pack_and_preserves_other_roles() {
+        let root = app_dir().join(format!("editor-pack-{}", now_id()));
+        fs::create_dir_all(&root).unwrap();
+        TEST_ROOT.with(|v| *v.borrow_mut() = Some(root.clone()));
+        let mut base = catalog().into_iter().find(|p| p.name == "DART").unwrap();
+        base.preset = Some(Settings {
+            scheme: "DART".into(),
+            ..Default::default()
+        });
+        let data = crate::art::cur("Hand", &Settings::default(), 0.);
+        let original = root.join("Hand.cur");
+        fs::write(&original, &data).unwrap();
+        base.paths.insert("Hand".into(), original.clone());
+        let next = Review::from_drawing(&data, "Arrow", base).unwrap();
+        assert_eq!(next.paths["Hand"], original);
+        assert!(next.paths["Arrow"].is_file());
+        assert_eq!(next.preset.as_ref().unwrap().scheme, "SYSTEM");
+        assert!(catalog().iter().any(|p| p.id == next.id));
+        TEST_ROOT.with(|v| *v.borrow_mut() = None);
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn manual_assignment_cancel_and_duplicates() {
         let root = app_dir().join(format!("intake-{}", now_id()));

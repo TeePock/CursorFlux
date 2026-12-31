@@ -295,18 +295,21 @@ fn dib(p: &Pixmap) -> Vec<u8> {
     d
 }
 pub fn cur(role: &str, s: &Settings, phase: f32) -> Vec<u8> {
+    encode_cursor(|n| draw(role, n, s, phase), |n| hot(role, n, s))
+}
+pub fn encode_cursor(
+    image: impl Fn(u32) -> Pixmap,
+    hotspot: impl Fn(u32) -> (u16, u16),
+) -> Vec<u8> {
     let sizes = [32, 48, 64];
-    let frames = sizes
-        .iter()
-        .map(|&n| dib(&draw(role, n, s, phase)))
-        .collect::<Vec<_>>();
+    let frames = sizes.iter().map(|&n| dib(&image(n))).collect::<Vec<_>>();
     let mut f = Vec::new();
     put16(&mut f, 0);
     put16(&mut f, 2);
     put16(&mut f, 3);
     let mut offset = 54u32;
     for (i, &n) in sizes.iter().enumerate() {
-        let (x, y) = hot(role, n, s);
+        let (x, y) = hotspot(n);
         f.extend([n as u8, n as u8, 0, 0]);
         put16(&mut f, x);
         put16(&mut f, y);
