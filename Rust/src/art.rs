@@ -332,19 +332,28 @@ fn chunk(buf: &mut Vec<u8>, tag: &[u8; 4], d: &[u8]) {
 }
 pub fn ani(role: &str, s: &Settings) -> Vec<u8> {
     let n = 30u32;
+    encode_animation(&[2; 30], |i| cur(role, s, 360. * i as f32 / n as f32))
+}
+
+// Windows ANI durations use sixtieths of a second.
+pub fn encode_animation(rates: &[u32], frame: impl Fn(usize) -> Vec<u8>) -> Vec<u8> {
+    let n = rates.len() as u32;
     let mut data = b"ACON".to_vec();
     let mut h = Vec::new();
-    for a in [36, n, n, 0, 0, 0, 0, 2, 1] {
+    for a in [36, n, n, 0, 0, 0, 0, rates[0], 1] {
         put32(&mut h, a);
     }
     chunk(&mut data, b"anih", &h);
+    if rates.iter().any(|r| *r != rates[0]) {
+        let mut timing = Vec::new();
+        for &rate in rates {
+            put32(&mut timing, rate);
+        }
+        chunk(&mut data, b"rate", &timing);
+    }
     let mut list = b"fram".to_vec();
-    for i in 0..n {
-        chunk(
-            &mut list,
-            b"icon",
-            &cur(role, s, 360. * i as f32 / n as f32),
-        );
+    for i in 0..rates.len() {
+        chunk(&mut list, b"icon", &frame(i));
     }
     chunk(&mut data, b"LIST", &list);
     let mut out = Vec::new();

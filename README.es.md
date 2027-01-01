@@ -4,13 +4,15 @@
 
 Personaliza los 17 punteros de Windows 10 y 11 x64. Elige un diseño o importa tu propio paquete. Prueba el movimiento y la reacción al clic en la vista previa antes de aplicar los cambios.
 
-[Descargar 4.6.0](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+[Descargar 4.6.1](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip.sha256) · [Novedades](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.1)
 
-## Editor de cursores · 4.6.0
+## Editor de cursores · 4.6.1
 
-Selecciona una de las 17 funciones del puntero y pulsa **Editor**. Arrastra un PNG a la ventana o pulsa **New** para dibujar en un lienzo vacío de 64 × 64 píxeles. El editor crea punteros estáticos.
+Selecciona una de las 17 funciones del puntero y pulsa **Editor**. Arrastra un PNG a la ventana o pulsa **New** para dibujar en un lienzo vacío de 64 × 64 píxeles.
 
-[![Cuadrícula, herramientas de dibujo y vistas previas sobre fondos claros y oscuros](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+Arrastra un GIF o varios PNG al editor. Añade fotogramas con **+ PNG**, cambia el orden con **Ctrl + ← / →** y ajusta la velocidad del 25 al 400 %. Todos comparten el mismo punto de clic. Guarda hasta 360 fotogramas en un paquete o exporta la animación como **ANI**.
+
+[![Cuadrícula, herramientas de dibujo y vistas previas sobre fondos claros y oscuros](docs/screenshots/en-animation.png)](docs/screenshots/en-animation.png)
 
 Para quitar un fondo uniforme, selecciona **Fill** y haz clic derecho sobre el fondo. Con **Hotspot**, marca el píxel que registrará el clic. Revisa la vista previa y pulsa **Save as new pack → Apply**. El paquete original se conserva.
 

@@ -1,3 +1,7 @@
+mod animation;
+pub(super) use animation::LIMIT;
+use animation::Track;
+pub(super) const PREVIEW_AREA: R = R(855, 150, 214, 216);
 use super::*;
 use std::path::Path;
 use tiny_skia::{Pixmap, PremultipliedColorU8 as Pixel};
@@ -158,8 +162,13 @@ impl Frame {
 }
 pub(super) struct Editor {
     frame: Frame,
-    undo: Vec<Frame>,
-    redo: Vec<Frame>,
+    pending: Option<animation::Import>,
+    track: Track,
+    playing: bool,
+    preview: usize,
+    epoch: Instant,
+    undo: Vec<(Frame, Track)>,
+    redo: Vec<(Frame, Track)>,
     stroke: Option<(Pt, Tool)>,
     tool: Tool,
     brush: i32,
@@ -174,11 +183,20 @@ pub(super) struct Editor {
     scale_base: Option<(Frame, i32)>,
 }
 impl Editor {
+    pub(super) fn example_animation(&mut self, data: &[u8]) {
+        let (track, hot) = animation::decode_animation(data).unwrap();
+        self.install(track, hot);
+    }
     pub(super) fn probe(&self, p: Pt) -> bool {
         self.frame.hot == p && self.frame.img.pixels()[cells(p)] == self.ink
     }
     fn new(frame: Frame, role: usize, en: bool) -> Self {
         Self {
+            pending: None,
+            track: Track::single(&frame.img),
+            playing: false,
+            preview: 0,
+            epoch: Instant::now(),
             frame,
             undo: vec![],
             redo: vec![],
@@ -206,7 +224,16 @@ impl Editor {
         if self.undo.len() >= 64 {
             self.undo.remove(0);
         }
-        self.undo.push(self.frame.clone());
+        self.undo.push((self.frame.clone(), self.track.clone()));
+        while self
+            .undo
+            .iter()
+            .map(|(_, track)| track.len())
+            .sum::<usize>()
+            > 2048
+        {
+            self.undo.remove(0);
+        }
         self.redo.clear();
     }
     fn history(&mut self, back: bool) {
@@ -218,27 +245,17 @@ impl Editor {
         } else {
             (&mut self.redo, &mut self.undo)
         };
-        if let Some(frame) = from.pop() {
-            to.push(std::mem::replace(&mut self.frame, frame));
+        if let Some((frame, track)) = from.pop() {
+            to.push((
+                std::mem::replace(&mut self.frame, frame),
+                std::mem::replace(&mut self.track, track),
+            ));
+            self.playing = self.track.len() > 1;
+            self.reset_preview();
         }
     }
     fn load(&mut self, path: &Path) {
-        self.stroke = None;
-        match read_png(path) {
-            Ok(frame) => {
-                self.begin();
-                self.frame = frame;
-                self.tool = Hot;
-            }
-            Err(_) => {
-                self.message = self
-                    .t(
-                        "Нужен PNG до 32 МБ и 25 Мп",
-                        "Use a PNG up to 32 MB and 25 MP",
-                    )
-                    .into()
-            }
-        }
+        self.import_images(&[path.to_owned()], false)
     }
     fn scale(&mut self, delta: i32) {
         let (base, last) = self
@@ -261,7 +278,11 @@ impl Editor {
         let hot = |v: i32| (shift + v * n / 64).clamp(0, 63);
         self.frame = Frame {
             img: out,
-            hot: (hot(base.hot.0), hot(base.hot.1)),
+            hot: if self.track.len() > 1 {
+                base.hot
+            } else {
+                (hot(base.hot.0), hot(base.hot.1))
+            },
         };
         self.scale_base = Some((base, n));
     }
@@ -309,6 +330,7 @@ impl Editor {
                     .undo
                     .last()
                     .unwrap()
+                    .0
                     .map(|(x, y)| (x + p.0 - a.0, y + p.1 - a.1))
             }
             Pen | Erase => {
@@ -316,7 +338,7 @@ impl Editor {
                 self.stroke = Some((p, tool));
             }
             Line | BoxShape | Oval => {
-                self.frame = self.undo.last().unwrap().clone();
+                self.frame = self.undo.last().unwrap().0.clone();
                 if tool == Line || p.0 == a.0 || p.1 == a.1 {
                     self.segment(a, p, tool);
                 } else if tool == BoxShape {
@@ -340,6 +362,9 @@ impl Editor {
                 }
             }
             _ => {}
+        }
+        if tool == Move && self.track.len() > 1 {
+            self.frame.hot = self.undo.last().unwrap().0.hot;
         }
     }
 }
@@ -368,7 +393,7 @@ fn brush_rect(i: usize) -> R {
     R(40 + i as i32 * 50, 475, 42, 37)
 }
 fn swatch(i: usize) -> R {
-    R(40 + 40 * (i % 5) as i32, 613 + 40 * (i / 5) as i32, 32, 32)
+    R(40 + 40 * (i % 5) as i32, 603 + 36 * (i / 5) as i32, 32, 32)
 }
 const PALETTE: [[u8; 3]; 10] = [
     [255, 255, 255],
@@ -392,8 +417,23 @@ fn controls() -> impl Iterator<Item = R> {
         .chain((0..4).map(brush_rect))
         .chain((0..10).map(swatch))
         .chain((0..3).map(shape))
+        .chain(animation::BAR)
 }
 impl Editor {
+    pub(super) unsafe fn draw_preview(&self, c: &Canvas) {
+        unsafe {
+            for (i, bg) in [rgb(238, 242, 248), BG].into_iter().enumerate() {
+                let y = 152 + i as i32 * 112;
+                c.round(R(858, y, 208, 100), 12, bg, STROKE);
+                for (cx, n) in [(887, 32), (946, 48), (1024, 64)] {
+                    c.blit(
+                        R(cx - n / 2, y + 50 - n / 2, n, n),
+                        &resize(self.image(self.preview), n as u32, n as u32),
+                    );
+                }
+            }
+        }
+    }
     pub(super) unsafe fn draw(&self, c: &Canvas) {
         unsafe {
             let label = |r: R, s: &str| c.text(r, s, 12, MUTED, true, DT_LEFT);
@@ -417,7 +457,7 @@ impl Editor {
                 DT_LEFT,
             );
             c.line(24, 82, 1086, 82, STROKE, 1);
-            for r in [R(24, 100, 224, 618), R(838, 100, 248, 618)] {
+            for r in [R(24, 100, 224, 584), R(838, 100, 248, 584)] {
                 c.round(r, 16, PANEL, STROKE);
             }
             label(R(41, 110, 190, 28), self.t("ИНСТРУМЕНТЫ", "TOOLS"));
@@ -463,7 +503,7 @@ impl Editor {
             }
             let names = if self.en {
                 [
-                    "Open PNG",
+                    "Open PNG / GIF",
                     "New",
                     "Undo",
                     "Redo",
@@ -475,13 +515,13 @@ impl Editor {
                     "Flip",
                     "Center image",
                     "PNG",
-                    "CUR",
+                    if self.track.len() > 1 { "ANI" } else { "CUR" },
                     "Back",
                     "Save as new pack",
                 ]
             } else {
                 [
-                    "Открыть PNG",
+                    "PNG / GIF…",
                     "Новый",
                     "Отменить",
                     "Повторить",
@@ -493,14 +533,16 @@ impl Editor {
                     "Отразить",
                     "По центру",
                     "PNG",
-                    "CUR",
+                    if self.track.len() > 1 { "ANI" } else { "CUR" },
                     "Назад",
                     "Создать набор",
                 ]
             };
             for (i, &rect) in ACTIONS.iter().enumerate() {
                 if i != 4 {
-                    let name = if i == 13 && self.confirm {
+                    let name = if i == 13 && self.pending.is_some() {
+                        self.t("Отмена", "Cancel")
+                    } else if i == 13 && self.confirm {
                         self.t("Выйти без записи", "Discard edits")
                     } else {
                         names[i]
@@ -568,61 +610,49 @@ impl Editor {
                 c.line(x, y - 11, x, y - 3, ink, w);
                 c.line(x, y + 3, x, y + 11, ink, w);
             }
+            self.draw_track(c);
             c.text(
-                R(294, 684, 512, 32),
-                &format!(
-                    "64 × 64 px      /      {}   {hx}, {hy}",
-                    self.t("Точка клика", "Hotspot")
-                ),
+                R(850, 373, 224, 33),
+                &format!("{}   {hx}, {hy}", self.t("Точка клика", "Hotspot")),
                 14,
                 MUTED,
                 false,
                 DT_CENTER,
             );
+            self.draw_preview(c);
             label(R(858, 112, 210, 28), self.t("ПРЕДПРОСМОТР", "PREVIEW"));
-            for (i, bg) in [rgb(238, 242, 248), BG].into_iter().enumerate() {
-                let y = 152 + i as i32 * 112;
-                c.round(R(858, y, 208, 100), 12, bg, STROKE);
-                for (cx, n) in [(887, 32), (946, 48), (1024, 64)] {
-                    c.blit(
-                        R(cx - n / 2, y + 50 - n / 2, n, n),
-                        &resize(&self.frame.img, n as u32, n as u32),
-                    );
-                }
-            }
-            c.text(
-                R(858, 373, 208, 33),
-                "32        48        64 px",
-                13,
-                MUTED,
-                false,
-                DT_CENTER,
-            );
             c.line(858, 414, 1066, 414, STROKE, 1);
             label(R(858, 430, 208, 32), self.t("ИЗОБРАЖЕНИЕ", "IMAGE"));
             label(R(858, 587, 208, 32), self.t("ЭКСПОРТ", "EXPORT"));
             c.line(24, 744, 1086, 744, STROKE, 1);
-            let hint = match self.tool {
-                Fill => self.t(
-                    "ЛКМ — залить область  ·  ПКМ — убрать однотонный фон",
-                    "Left click fills a region  ·  Right click clears a solid background",
-                ),
-                Line | BoxShape | Oval => self.t(
-                    "Потяните по холсту, чтобы нарисовать фигуру.",
-                    "Drag across the canvas to draw the shape.",
-                ),
-                Hot => self.t(
-                    "Нажмите на пиксель, которым хотите попадать в цель.",
-                    "Click the pixel that should register a click.",
-                ),
-                Move => self.t(
-                    "Перетащите рисунок. За краем холста пиксели обрезаются.",
-                    "Drag the image. Pixels outside the canvas are clipped.",
-                ),
-                _ => self.t(
-                    "Перетащите PNG сюда  ·  ПКМ — ластик  ·  Ctrl+Z — отмена",
-                    "Drop a PNG here  ·  Right click erases  ·  Ctrl+Z undoes",
-                ),
+            let hint = if self.track.len() > 1 && self.hover.1 >= 690 && self.hover.1 < 745 {
+                self.t(
+                    "← →   кадр     ·     Ctrl + ← →   переместить     ·     Пробел   пауза",
+                    "← →   frame     ·     Ctrl + ← →   reorder     ·     Space   pause",
+                )
+            } else {
+                match self.tool {
+                    Fill => self.t(
+                        "ЛКМ — залить область  ·  ПКМ — убрать однотонный фон",
+                        "Left click fills a region  ·  Right click clears a solid background",
+                    ),
+                    Line | BoxShape | Oval => self.t(
+                        "Потяните по холсту, чтобы нарисовать фигуру.",
+                        "Drag across the canvas to draw the shape.",
+                    ),
+                    Hot => self.t(
+                        "Нажмите на пиксель, которым хотите попадать в цель.",
+                        "Click the pixel that should register a click.",
+                    ),
+                    Move => self.t(
+                        "Перетащите рисунок. За краем холста пиксели обрезаются.",
+                        "Drag the image. Pixels outside the canvas are clipped.",
+                    ),
+                    _ => self.t(
+                        "Перетащите GIF или несколько PNG  ·  ПКМ — ластик",
+                        "Drop a GIF or multiple PNGs  ·  Right click erases",
+                    ),
+                }
             };
             c.text(
                 R(204, 762, 640, 54),
@@ -645,10 +675,14 @@ impl Editor {
     }
 }
 
-unsafe fn file(hwnd: HWND, ext: &str, save: bool) -> Option<PathBuf> {
+unsafe fn file(hwnd: HWND, ext: &str, save: bool) -> Option<Vec<PathBuf>> {
     unsafe {
         let mut buf = [0u16; 32768];
-        let filter = wide(&format!("{}\0*.{}\0", ext.to_uppercase(), ext));
+        let filter = if !save && ext == "images" {
+            wide("PNG / GIF\0*.png;*.gif\0")
+        } else {
+            wide(&format!("{}\0*.{}\0", ext.to_uppercase(), ext))
+        };
         let extension = wide(ext);
         let mut dlg: OPENFILENAMEW = zeroed();
         dlg.lStructSize = size_of::<OPENFILENAMEW>() as u32;
@@ -656,13 +690,15 @@ unsafe fn file(hwnd: HWND, ext: &str, save: bool) -> Option<PathBuf> {
         dlg.lpstrFilter = filter.as_ptr();
         dlg.lpstrFile = buf.as_mut_ptr();
         dlg.nMaxFile = buf.len() as u32;
-        dlg.lpstrDefExt = extension.as_ptr();
+        if save {
+            dlg.lpstrDefExt = extension.as_ptr();
+        }
         dlg.Flags = OFN_PATHMUSTEXIST
             | OFN_NOCHANGEDIR
             | if save {
                 OFN_OVERWRITEPROMPT
             } else {
-                OFN_FILEMUSTEXIST
+                OFN_FILEMUSTEXIST | OFN_EXPLORER | OFN_ALLOWMULTISELECT
             };
         let ok = if save {
             GetSaveFileNameW(&mut dlg)
@@ -673,9 +709,13 @@ unsafe fn file(hwnd: HWND, ext: &str, save: bool) -> Option<PathBuf> {
             return None;
         }
         use std::os::windows::ffi::OsStringExt;
-        Some(PathBuf::from(std::ffi::OsString::from_wide(
-            &buf[..buf.iter().position(|v| *v == 0)?],
-        )))
+        let mut parts = buf
+            .split(|v| *v == 0)
+            .take_while(|v| !v.is_empty())
+            .map(|v| PathBuf::from(std::ffi::OsString::from_wide(v)));
+        let first = parts.next()?;
+        let paths = parts.map(|v| first.join(v)).collect::<Vec<_>>();
+        Some(if paths.is_empty() { vec![first] } else { paths })
     }
 }
 enum Action {
@@ -719,10 +759,11 @@ impl Editor {
             }
             self.message.clear();
             self.confirm = false;
+            let original_hot = self.frame.hot;
             match i {
                 0 => {
-                    if let Some(path) = file(hwnd, "png", false) {
-                        self.load(&path)
+                    if let Some(paths) = file(hwnd, "images", false) {
+                        self.import_images(&paths, false)
                     }
                 }
                 1 => {
@@ -731,6 +772,9 @@ impl Editor {
                         img: blank(),
                         hot: (0, 0),
                     };
+                    self.track = Track::single(&self.frame.img);
+                    self.playing = false;
+                    self.reset_preview();
                     self.tool = Pen;
                 }
                 2 | 3 => self.history(i == 2),
@@ -781,7 +825,12 @@ impl Editor {
                     }
                 }
                 11 | 12 | 14 => {
-                    if self.frame.img.pixels().iter().all(|v| v.alpha() == 0) {
+                    let empty = |j| self.image(j).pixels().iter().all(|v| v.alpha() == 0);
+                    if if i == 11 {
+                        empty(self.track.current)
+                    } else {
+                        (0..self.track.len()).all(empty)
+                    } {
                         self.message = self
                             .t(
                                 "Холст пуст. Нарисуйте курсор или откройте PNG.",
@@ -790,14 +839,23 @@ impl Editor {
                             .into();
                     } else if i == 14 {
                         return Ok(Action::Save);
-                    } else if let Some(path) = file(hwnd, if i == 11 { "png" } else { "cur" }, true)
-                    {
+                    } else if let Some(path) = file(
+                        hwnd,
+                        if i == 11 {
+                            "png"
+                        } else if self.track.len() > 1 {
+                            "ani"
+                        } else {
+                            "cur"
+                        },
+                        true,
+                    ) {
                         let data = if i == 11 {
                             self.frame.img.encode_png()?
                         } else {
-                            self.frame.cur()
+                            self.cursor_bytes()
                         };
-                        std::fs::write(path, data)?;
+                        std::fs::write(&path[0], data)?;
                         self.message = self.t("Файл сохранён", "File saved").into();
                     }
                 }
@@ -808,6 +866,7 @@ impl Editor {
                         self.tool = Pen;
                     }
                 }
+                38.. => self.timeline_click(hwnd, i - 38),
                 _ => {
                     if i >= 35 {
                         self.tool = [Line, BoxShape, Oval][i - 35];
@@ -819,6 +878,9 @@ impl Editor {
                         self.tool = Pen;
                     }
                 }
+            }
+            if matches!(i, 8..=10) && self.track.len() > 1 {
+                self.frame.hot = original_hot;
             }
             Ok(Action::Stay)
         }
@@ -833,6 +895,12 @@ fn existing(path: &Path) -> Option<Frame> {
         return None;
     }
     let buf = std::fs::read(path).ok()?;
+    decode_cur(&buf)
+}
+fn decode_cur(buf: &[u8]) -> Option<Frame> {
+    if buf.get(..4)? != [0, 0, 2, 0] {
+        return None;
+    }
     let word = |i: usize| {
         u32::from_le_bytes(
             buf.get(i..i + 4)
@@ -866,7 +934,11 @@ fn existing(path: &Path) -> Option<Frame> {
             img.pixels_mut()[(63 - i / 64) * 64 + i % 64] =
                 tiny_skia::ColorU8::from_rgba(p[2], p[1], p[0], p[3]).premultiply();
         }
-        let (x, y) = cursor_hotspot(path, 64)?;
+        let x = word(k + 4) as u16;
+        let y = word(k + 6) as u16;
+        if x >= 64 || y >= 64 {
+            return None;
+        }
         return Some(Frame {
             img,
             hot: (x.into(), y.into()),
@@ -901,6 +973,13 @@ impl Studio {
         let mut ed = Editor::new(frame, self.role, self.settings.english);
         if let Some(path) = file {
             ed.load(&path)
+        } else if let Some((track, hot)) = self
+            .pack()
+            .paths
+            .get(key)
+            .and_then(|path| animation::reopen(path))
+        {
+            ed.install(track, hot)
         } else if self.pack().paths.contains_key(key)
             && ed.frame.img.pixels().iter().all(|v| v.alpha() == 0)
         {
@@ -924,6 +1003,25 @@ impl Studio {
             let ed = self.editor.as_mut().unwrap();
             let (x, y) = point(lp);
             let (x, y) = (logical(x, self.scale), logical(y, self.scale));
+            if ed.pending.is_some() {
+                if (msg == WM_KEYDOWN && wp as u16 == VK_ESCAPE && lp & (1 << 30) == 0)
+                    || (msg == WM_LBUTTONDOWN && ACTIONS[13].hit(x, y))
+                {
+                    ed.pending = None;
+                    ed.message.clear();
+                    InvalidateRect(hwnd, null(), 0);
+                    return true;
+                }
+                return matches!(
+                    msg,
+                    WM_LBUTTONDOWN
+                        | WM_LBUTTONDBLCLK
+                        | WM_RBUTTONDOWN
+                        | WM_KEYDOWN
+                        | WM_CHAR
+                        | WM_MOUSEWHEEL
+                );
+            }
             let mut action = Ok(Action::Stay);
             match msg {
                 WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN => {
@@ -953,7 +1051,9 @@ impl Studio {
                         if let Some(p) = pixel(x, y) {
                             ed.drag(p)
                         }
-                    } else if !controls().any(|r| r.hit(x, y) != r.hit(old.0, old.1)) {
+                    } else if (690..745).contains(&y) == (690..745).contains(&old.1)
+                        && !controls().any(|r| r.hit(x, y) != r.hit(old.0, old.1))
+                    {
                         return true;
                     }
                 }
@@ -993,6 +1093,13 @@ impl Studio {
                             });
                             None
                         }
+                        VK_SPACE if ed.focus.is_none() => Some(38),
+                        VK_LEFT | VK_RIGHT if ctrl => {
+                            ed.reorder(wp as u16 == VK_RIGHT);
+                            None
+                        }
+                        VK_LEFT => Some(39),
+                        VK_RIGHT => Some(45),
                         VK_RETURN | VK_SPACE => ed.focus,
                         VK_B => Some(15),
                         VK_E => Some(16),
@@ -1012,7 +1119,7 @@ impl Studio {
             match action {
                 Ok(Action::Save) => {
                     let role = ed.role;
-                    let bytes = ed.frame.cur();
+                    let bytes = ed.cursor_bytes();
                     let mut base = self.pack().clone();
                     base.preset = Some(self.draft.clone());
                     match model::Review::from_drawing(&bytes, ROLES[role].key, base) {
@@ -1114,6 +1221,7 @@ mod tests {
         let source = dir.join("input.png");
         p.save_png(&source).unwrap();
         ed.load(&source);
+        ed.wait_for_images();
         assert_eq!(ed.tool, Hot);
         ed.start((47, 31), Hot);
         let path = dir.join("Arrow.cur");

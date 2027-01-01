@@ -4,13 +4,15 @@
 
 Passe alle 17 Mauszeiger unter Windows 10 und 11 x64 an. Wähle ein Design oder importiere ein eigenes Paket. Teste Bewegung und Klicks in der Vorschau, bevor du die Änderungen übernimmst.
 
-[Version 4.6.0 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+[Version 4.6.1 herunterladen](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip.sha256) · [Versionshinweise](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.1)
 
-## Cursor-Editor · 4.6.0
+## Cursor-Editor · 4.6.1
 
-Wähle eine der 17 Zeigerrollen und öffne **Editor**. Ziehe eine PNG-Datei ins Fenster oder beginne mit **New** auf einer leeren Fläche mit 64 × 64 Pixeln. Der Editor erstellt statische Zeiger.
+Wähle eine der 17 Zeigerrollen und öffne **Editor**. Ziehe eine PNG-Datei ins Fenster oder beginne mit **New** auf einer leeren Fläche mit 64 × 64 Pixeln.
 
-[![Pixelraster, Zeichenwerkzeuge und Vorschau auf hellem und dunklem Hintergrund](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+Ziehe ein GIF oder mehrere PNGs in den Editor. Mit **+ PNG** fügst du Bilder hinzu, mit **Strg + ← / →** änderst du die Reihenfolge. Stelle die Geschwindigkeit auf 25–400 % ein. Alle Bilder haben denselben Klickpunkt. Speichere bis zu 360 Bilder als Paket oder exportiere die Animation als **ANI**.
+
+[![Pixelraster, Zeichenwerkzeuge und Vorschau auf hellem und dunklem Hintergrund](docs/screenshots/en-animation.png)](docs/screenshots/en-animation.png)
 
 Mit **Fill** und einem Rechtsklick entfernst du einen einfarbigen Hintergrund. Wähle **Hotspot** und klicke auf den gewünschten Pixel. Prüfe die Vorschau und wähle **Save as new pack → Apply**. Das Original bleibt erhalten.
 

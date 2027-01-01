@@ -4,13 +4,15 @@
 
 Налаштуйте всі 17 вказівників Windows 10 і 11 x64. Виберіть готовий курсор або імпортуйте власний набір. Рух і реакцію на натискання можна переглянути до застосування.
 
-[Завантажити 4.6.0](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+[Завантажити 4.6.1](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip) · [SHA-256](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip.sha256) · [Що нового](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.1)
 
-## Редактор курсорів · 4.6.0
+## Редактор курсорів · 4.6.1
 
-Виберіть одну із 17 ролей і натисніть **Editor**. Перетягніть PNG у вікно або натисніть **New**, щоб малювати на порожньому полотні 64 × 64. Редактор створює статичні вказівники.
+Виберіть одну із 17 ролей і натисніть **Editor**. Перетягніть PNG у вікно або натисніть **New**, щоб малювати на порожньому полотні 64 × 64.
 
-[![Сітка, інструменти малювання та попередній перегляд на світлому й темному тлі](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+Перетягніть GIF або кілька PNG у редактор. Додавайте кадри кнопкою **+ PNG**, змінюйте їх порядок клавішами **Ctrl + ← / →** і швидкість від 25 до 400 %. Точка кліку спільна для всіх кадрів. Збережіть до 360 кадрів у наборі або експортуйте анімацію у **ANI**.
+
+[![Сітка, інструменти малювання та попередній перегляд на світлому й темному тлі](docs/screenshots/en-animation.png)](docs/screenshots/en-animation.png)
 
 Щоб прибрати однотонне тло, виберіть **Fill** і клацніть тло правою кнопкою. Виберіть **Hotspot** і позначте точку натискання. Перевірте результат і натисніть **Save as new pack → Apply**. Початковий набір збережеться.
 

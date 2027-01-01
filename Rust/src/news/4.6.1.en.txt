@@ -1,0 +1,11 @@
+Animated cursors
+Drop a GIF or several PNGs into the editor.
+Use + PNG to add frames to your drawing.
+
+Frames and speed
+Adjust playback speed from 25% to 400%.
+Press Ctrl and the left or right arrow to reorder frames.
+
+Save your animation
+Set a shared hotspot and save as a new pack.
+Choose ANI to export a Windows animated cursor.

@@ -1322,7 +1322,15 @@ impl Studio {
             let pr = pixel_rect(PREVIEW, self.scale);
             let saved = SaveDC(c.dc);
             map_canvas(c.dc, self.scale);
-            if self.editor.is_none()
+            let area = pixel_rect(editor::PREVIEW_AREA, self.scale);
+            if let Some(ed) = &self.editor
+                && rc.left >= area.left
+                && rc.top >= area.top
+                && rc.right <= area.right
+                && rc.bottom <= area.bottom
+            {
+                ed.draw_preview(&c);
+            } else if self.editor.is_none()
                 && self.intake.is_none()
                 && !self.settings_page
                 && rc.left >= pr.left
@@ -3190,7 +3198,9 @@ impl Studio {
         if self.intake.is_some() {
             return;
         }
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        if p.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("png") || e.eq_ignore_ascii_case("gif"))
+        {
             self.open_editor(Some(p));
             return;
         }
@@ -3261,9 +3271,9 @@ fn ani_timing(data: &[u8]) -> Vec<u32> {
         }
         at = end + (end % 2);
     }
-    let mut durations = vec![rate.clamp(1, 3600); steps as usize];
+    let mut durations = vec![rate.clamp(1, 160_000); steps as usize];
     for (duration, bytes) in durations.iter_mut().zip(rates.chunks_exact(4)) {
-        *duration = u32::from_le_bytes(bytes.try_into().unwrap()).clamp(1, 3600);
+        *duration = u32::from_le_bytes(bytes.try_into().unwrap()).clamp(1, 160_000);
     }
     durations
 }
@@ -3377,7 +3387,7 @@ unsafe fn pick_file(hwnd: HWND) -> Option<PathBuf> {
     unsafe {
         let mut buffer = [0u16; 32768];
         let mut filter: Vec<u16> =
-            "PNG / CUR / ANI / ZIP\0*.png;*.cur;*.ani;*.zip\0PNG\0*.png\0Курсоры\0*.cur;*.ani\0\0"
+            "PNG / GIF / CUR / ANI / ZIP\0*.gif;*.png;*.cur;*.ani;*.zip\0PNG\0*.png\0Курсоры\0*.cur;*.ani\0\0"
                 .encode_utf16()
                 .collect();
         let mut ofn: OPENFILENAMEW = zeroed();
@@ -3496,17 +3506,37 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                 WM_DROPFILES => {
                     let drop = wp as HDROP;
                     let mut buf = [0u16; 32768];
-                    let n = DragQueryFileW(drop, 0, buf.as_mut_ptr(), buf.len() as u32) as usize;
+                    let count = DragQueryFileW(drop, u32::MAX, null_mut(), 0);
+                    let mut paths = Vec::new();
+                    for i in 0..count.min(editor::LIMIT as u32 + 1) {
+                        let n =
+                            DragQueryFileW(drop, i, buf.as_mut_ptr(), buf.len() as u32) as usize;
+                        if n == 0 || n >= buf.len() {
+                            paths.clear();
+                            break;
+                        }
+                        paths.push(PathBuf::from(String::from_utf16_lossy(&buf[..n])));
+                    }
                     DragFinish(drop);
-                    if n > 0
-                        && n < buf.len()
-                        && !s.settings_page
+                    if !s.settings_page
                         && s.intake.is_none()
                         && s.edit.is_none()
+                        && !paths.is_empty()
                     {
-                        let path = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
-                        let merge = model::is_cursor(&path);
-                        s.import_path(hwnd, path, merge);
+                        if paths.len() > 1
+                            && paths.iter().any(|p| {
+                                p.extension().is_some_and(|e| {
+                                    e.eq_ignore_ascii_case("png") || e.eq_ignore_ascii_case("gif")
+                                })
+                            })
+                        {
+                            s.open_editor(None);
+                            s.editor.as_mut().unwrap().import_images(&paths, false);
+                        } else {
+                            let path = paths.remove(0);
+                            let merge = model::is_cursor(&path);
+                            s.import_path(hwnd, path, merge);
+                        }
                         InvalidateRect(hwnd, null(), 0);
                     }
                     Some(0)
@@ -3535,6 +3565,18 @@ unsafe extern "system" fn wnd(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                         }
                     }
                     s.poll_update(hwnd);
+                    if let Some(ed) = &mut s.editor
+                        && ed.poll_images()
+                    {
+                        InvalidateRect(hwnd, null(), 0);
+                    }
+                    if let Some(ed) = &mut s.editor
+                        && IsWindowVisible(hwnd) != 0
+                        && IsIconic(hwnd) == 0
+                        && ed.tick()
+                    {
+                        InvalidateRect(hwnd, &pixel_rect(editor::PREVIEW_AREA, s.scale), 0);
+                    }
                     if !s.settings_page
                         && s.intake.is_none()
                         && s.edit.is_none()
@@ -4416,7 +4458,15 @@ pub fn preview_file(path: &std::path::Path, pointer_size: u32) -> Res<()> {
         let mode = request.strip_prefix("en-").unwrap_or(&request);
         let no_trail = mode.ends_with("-no-trail");
         let mode = mode.trim_end_matches("-no-trail");
-        if mode == "editor" {
+        if mode == "animation" {
+            ui.settings.english = request.starts_with("en");
+            ui.role = ROLES.iter().position(|r| r.key == "AppStarting").unwrap();
+            ui.open_editor(None);
+            ui.editor
+                .as_mut()
+                .unwrap()
+                .example_animation(&art::ani("AppStarting", &ui.draft));
+        } else if mode == "editor" {
             ui.settings.english = request.starts_with("en");
             ui.open_editor(None);
         } else if mode == "import" {

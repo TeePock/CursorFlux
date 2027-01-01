@@ -1,18 +1,20 @@
 # CursorFlux · Native Rust
 
-[![Download latest release](https://img.shields.io/badge/download-v4.6.0-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
+[![Download latest release](https://img.shields.io/badge/download-v4.6.1-35c9bd)](https://github.com/TeePock/CursorFlux/releases/latest)
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md)
 
 Customize all 17 Windows pointers on Windows 10 and 11 x64. Pick a built-in design, import a pack, or try a click effect in the preview before applying it.
 
-[Download v4.6.0 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.6.0/CursorFlux-4.6.0-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.0)
+[Download v4.6.1 directly](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip) · [SHA-256 checksum](https://github.com/TeePock/CursorFlux/releases/download/v4.6.1/CursorFlux-4.6.1-rust-win-x64.zip.sha256) · [Release notes](https://github.com/TeePock/CursorFlux/releases/tag/v4.6.1)
 
-## Create a cursor in 4.6.0
+## Create a cursor in 4.6.1
 
-Select any of the 17 pointer roles and click **Editor**. Drop a PNG into CursorFlux or click **New** for a blank 64 × 64 canvas. The editor creates static cursors.
+Select any of the 17 pointer roles and click **Editor**. Drop a PNG into CursorFlux or click **New** for a blank 64 × 64 canvas.
 
-[![Cursor editor with a pixel grid, drawing tools and previews on light and dark backgrounds](docs/screenshots/en-editor.png)](docs/screenshots/en-editor.png)
+Drop a GIF or several PNGs into the editor. Use **+ PNG** to append frames, **Ctrl + ← / →** to reorder them and the speed controls to play at 25–400%. All frames share one hotspot. Save up to 360 frames in a pack or export the animation as **ANI**.
+
+[![Cursor editor with a pixel grid, drawing tools and previews on light and dark backgrounds](docs/screenshots/en-animation.png)](docs/screenshots/en-animation.png)
 
 Use **Fill** and right-click a solid background to clear it. Select **Hotspot** and click the pixel that should register a click. Check the previews, then choose **Save as new pack → Apply**. The original pack stays intact.
 
@@ -46,7 +48,7 @@ In **Motion**, each new pointer has its own click animation. Try SALEM’s paw o
 ## Download and run
 
 1. Open [Releases](https://github.com/TeePock/CursorFlux/releases/latest).
-2. Download `CursorFlux-4.6.0-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
+2. Download `CursorFlux-4.6.1-rust-win-x64.zip` (or the latest version) from **Assets**, not the source-code archive.
 3. Extract the ZIP into its own folder and launch `CursorFluxRust.exe`.
 
 No installer, Rust, Cargo, .NET or administrator privileges are required for normal use.
